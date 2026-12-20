@@ -10,8 +10,6 @@ from app import SCHEMA, api
 def dispatch(data):
     with closing(sqlite3.connect(":memory:")) as db:
         db.executescript(SCHEMA)
-        if data.get("action") == "analyze" and not data.get("pdf"):
-            return api(db, data)
         if data.get("action") != "ask":
             raise ValueError("지원하지 않는 요청입니다.")
         db.execute("INSERT INTO sessions VALUES (?,?,?,?,?)",

@@ -17,7 +17,6 @@ export async function readPDF(file){
 }
 
 export async function notebook(data,post){
-  if(data.action==='analyze')return post(data)
   const books=await get('diffin-v1')||[]
   let book=books.find(b=>b.id===data.id)||books[0]
   if(data.action==='create'){

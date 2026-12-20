@@ -67,21 +67,20 @@ class Notebook(unittest.TestCase):
                 "output":[{"content":[{"type":"output_text","text":json.dumps({"answer":"요약 결과","cards":[]})}]}]})
             self.assertEqual(self.ask()["answer"], "요약 결과")
 
-    def test_analysis_without_key(self):
-        from api.research import dispatch
-        result = dispatch(dict(action="analyze", lecture="MLSys KV Cache 양자화"))
-        self.assertEqual(result["paths"][0]["topic"], "KV Cache Quantization")
-        self.assertEqual(result["paths"][0]["chapter"], "MLSys")
+    def test_manual_session_defers_search(self):
+        with patch("urllib.request.urlopen") as network:
+            self.sid = self.create("KV 캐시 양자화")
+            network.assert_not_called()
+            self.fetch.assert_not_called()
+        result = self.ask("최신 동향", focus="KV 캐시 양자화")
+        self.fetch.assert_called_once_with("KV cache quantization")
+        self.assertEqual(result["path"], ["AI", "Transformer", "KV 캐시 양자화"])
 
-    def test_ai_paths(self):
-        paths = [dict(course="AI", chapter="Systems", topic="캐시 양자화",
-                      term="KV Cache Quantization", quote="KV Cache")]
+    def test_translate_manual_topic(self):
         with patch.dict(app.os.environ, OPENAI_API_KEY="test"), patch("urllib.request.urlopen") as call:
             call.return_value.__enter__.return_value.read.return_value = json.dumps({
-                "output":[{"content":[{"type":"output_text","text":json.dumps({"paths":paths})}]}]})
-            result = app.api(self.db, {"action":"analyze","lecture":"KV Cache"})
-            self.assertEqual(result["paths"], [dict(paths[0], page=1)])
-            self.assertEqual(result["mode"], "AI 추천")
+                "output":[{"content":[{"type":"output_text","text":"model pruning"}]}]})
+            self.assertEqual(app.search_phrase("AI","경량화","모델 가지치기"), "model pruning")
 
     def test_vercel_topic_search(self):
         from api.research import dispatch
