@@ -46,7 +46,12 @@ def body(ident):
 PATTERNS = {
     "problem": r"challenge|bottleneck|limited|however|suffer|costly|problem|expensive",
     "method": r"we (?:propose|present|introduce|develop|design)|our (?:method|approach)|framework",
-    "result": r"outperform|achiev|improv|experiments? (?:show|demonstrate)|results? (?:show|indicate)|reduc",
+    "result": r"outperform|achiev|improv|experiments? (?:show|demonstrate)|results? (?:show|indicate)|reduce[sd]?\b|we (?:find|show|observe) that|\d+[- ]point (?:lead|gain|drop)|yields?\b",
+    "setup": r"we (?:test|evaluate|conduct|benchmark)|evaluated on|across .{0,40}(?:datasets|models|benchmarks)|experiments on",
+    "baseline": r"compared (?:with|to)|relative to|versus|outperforms?|baseline[s]? (?:is|are|include)",
+    "measurement": r"\d\s*(?:%|×|x\b|ms\b|GB\b|tokens/s|bits?\b|percentage points?)",
+    "limit": r"our (?:method|approach|model) (?:fails|cannot|requires)|limitation of our|we (?:only|do not)|trade.off|remains (?:unclear|challenging)|future work",
+    "implication": r"(?:results|findings|observations|experiments) (?:suggest|indicate|demonstrate|reveal)|we (?:find|conclude|observe|show) that|this (?:suggests|indicates|implies)",
 }
 
 
@@ -64,14 +69,25 @@ def diagram(paper):
     used = set()
     for key, pattern in PATTERNS.items():
         candidates = [(s, src) for s, src in sentences if s not in used and re.search(pattern,s,re.I)]
+        if key in {"result", "measurement", "setup", "baseline", "implication"}:
+            candidates = [(s, src) for s, src in candidates
+                          if not re.search(r"\[\d+(?:, *\d+)*\]|et al\.", s)]
         if key == "problem" and not candidates and sentences:
             candidates = sentences[:1]
         if key == "result":
-            candidates.sort(key=lambda x: not re.search(r"\d(?:\.\d+)?\s*(?:%|×|x\b)",x[0]))
+            candidates.sort(key=lambda x: (
+                not bool(re.search(r"\d\s*(?:%|×|x\b|-point)", x[0])),
+                x[1] != "초록"))
+        if key == "setup":
+            candidates.sort(key=lambda x: not re.search(r"\d|benchmark|dataset|we evaluate", x[0], re.I))
         if candidates:
             sentence, source = candidates[0]
             rows[key] = {"quote": sentence, "source": source}
             used.add(sentence)
+    if len(rows) <= 3 and not rows.keys() - {"problem", "method", "result"}:
+        extra = next(((s, src) for s, src in sentences if s not in used and src == "초록"), None)
+        if extra:
+            rows["context"] = {"quote": extra[0], "source": extra[1]}
     return rows
 
 
@@ -83,7 +99,7 @@ def diagrams(papers):
 
 
 def format_schema():
-    fields = ["id", *PATTERNS]
+    fields = ["id", *PATTERNS, "context"]
     item = dict(type="object", additionalProperties=False, required=fields,
                 properties={k: {"type":"string"} for k in fields})
     schema = dict(type="object", additionalProperties=False, required=["answer","cards"],

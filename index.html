@@ -24,6 +24,15 @@ pre{font:inherit;white-space:pre-wrap}details{margin:12px 0}#chat{position:stick
 .flow p{margin-bottom:0}
 .paper footer details{flex:1;min-width:0}
 @media(max-width:1050px){.flow{grid-template-columns:1fr}.flow>div+div:before{content:'↓';top:-22px;left:18px}}
+.report{border-collapse:collapse;width:100%;margin:24px 0 14px;font-size:14px;table-layout:fixed}
+.report caption{text-align:left;font-size:17px;font-weight:700;padding-bottom:10px}
+.report td,.report th{text-align:left;vertical-align:top;border-block:1px solid #dce6df;padding:13px;overflow-wrap:anywhere}
+.report td{word-break:normal}
+.report th{background:#f1f6f3;width:108px;color:#15543d}
+.report th small{font-weight:400}
+.report mark{background:#fff0bb;color:#64490d;font-weight:700;padding:1px 3px;border-radius:4px}
+.digest{border-left:3px solid #268561;padding-left:16px;word-break:normal}
+@media(max-width:600px){.report th{width:76px}.report th,.report td{padding:9px 6px}}
 </style>
 <aside><b class="logo">diffin</b><button class="green" id="new">＋ 새 세션</button><small>내 학습 세션</small><nav></nav></aside>
 <main>
@@ -44,14 +53,14 @@ pre{font:inherit;white-space:pre-wrap}details{margin:12px 0}#chat{position:stick
 <article id="review" hidden>
 <h2>02　연구 주제 입력</h2>
 <div class="row"><label>과목<input name="course" placeholder="인공지능" maxlength="100" required></label><label>챕터<input name="chapter" placeholder="MLSys" maxlength="100" required></label><label>소주제<input name="topic" placeholder="KV Cache Quantization" maxlength="100" required></label></div>
-<small>탐색을 시작하면 입력한 소주제로 최신 논문을 검색합니다. AI 키 설정 시 주제와 강의 발췌문을 OpenAI에 전송합니다.</small>
+<small>탐색을 시작하면 입력한 소주제로 최신 논문을 검색합니다. AI 키 설정 시 주제와 논문 발췌문을 OpenAI에 전송합니다.</small>
 <footer><button class="green">최신 연구 동향 탐색</button></footer>
 </article></form></section>
 <section id="notes" hidden><header><div><small id="course"></small><h1 id="topic"></h1></div><button id="download">노트 저장 ↓</button></header>
 <div id="thread"></div>
 <form id="chat"><textarea name="question" required rows="2" placeholder="강의에서 더 알아보고 싶은 내용을 질문하세요."></textarea>
 <footer><input name="term" placeholder="논문 검색어 직접 지정 (영문 권장)" aria-label="논문 검색어"><button class="green">질문하기 ↑</button></footer>
-<small>검색어는 arXiv로 전송됩니다. AI 키 설정 시 질문·발췌문·최근 대화도 OpenAI로 전송됩니다.</small>
+<small>검색어는 arXiv로 전송됩니다. AI 키 설정 시 질문·논문 발췌문·최근 대화도 OpenAI로 전송됩니다.</small>
 </form></section>
 </main>
 <script>
@@ -60,6 +69,31 @@ let state={}, busy=false
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function papers(rows){
  return rows.map(([date,title,id,abstract])=>`<details><summary>${esc(date)} · ${esc(title)}</summary><p>${esc(abstract)}</p><a href="https://arxiv.org/abs/${encodeURI(id)}" target="_blank" rel="noopener">arXiv 원문 ↗</a></details>`).join('')
+}
+const categories={setup:'실험 조건',baseline:'비교 대상',measurement:'정량 근거',limit:'한계와 과제',implication:'시사점',context:'추가 맥락'}
+function digest(r){
+ if(!('excerpts' in r))return r.answer
+ return r.papers.map((p,i)=>{
+   const row=r.diagrams?.[i]?.result||r.diagrams?.[i]?.method
+   return '['+(i+1)+'] '+(row?.summary||row?.quote||p[3])
+ }).join('\n\n')||'저장된 논문이 없습니다.'
+}
+function evidenceRows(rows){
+ return Object.entries(categories).filter(([key])=>rows[key]).map(([key,label])=>[label,rows[key]])
+}
+function report(rows,abstract){
+ const facts=evidenceRows(rows)
+ if(!facts.length){
+   const values=Object.values(rows).map(r=>r.quote)
+   const extra=abstract.split(/(?<=[.!?])\s+/).find(s=>s.length>25&&!values.includes(s))
+   if(extra)facts.push(['추가 맥락',{quote:extra,source:'초록'}])
+ }
+ if(!facts.length)return '<small>추가로 확인된 근거가 없습니다. 논문 원문을 확인해 주세요.</small>'
+ return `<table class="report"><caption>논문 핵심 정리</caption><tbody>${facts.map(([label,row])=>{
+   const text=esc(row.summary||row.quote).replace(/\d+(?:\.\d+)?\s*(?:%|×|x\b|ms\b|GB\b|tokens\/s|bits?\b|배|초)/gi,'<mark>$&</mark>')
+   return `<tr><th scope="row">${label}<small>${esc(row.source)}</small></th>
+     <td>${text}${row.summary?`<details><summary>원문 확인</summary>${esc(row.quote)}</details>`:''}</td></tr>`
+ }).join('')}</tbody></table>`
 }
 function visuals(r){
  if(!r.diagrams)return papers(r.papers)
@@ -77,6 +111,7 @@ function visuals(r){
    return `<section class="paper"><small>0${i+1}　·　${esc(date)} 제출</small>
      <h3><a href="${link}" target="_blank" rel="noopener">${esc(title)} ↗</a></h3>
      <div class="flow">${steps}</div>
+     ${report(rows,abstract)}
      <footer><details><summary>초록 읽기</summary>${esc(abstract)}</details>
      <a href="https://arxiv.org/pdf/${encodeURI(id)}" target="_blank" rel="noopener">논문 PDF ↗</a></footer>
    </section>`
@@ -93,8 +128,7 @@ function render(){
  $('#topic').textContent=t
  $('#thread').innerHTML=turns.map(([q,r],i)=>`<div class="bubble">${esc(q)}</div><article>
  <small>✳ diffin · ${esc(r.mode)}</small><div class="path">${r.path.map(esc).join(' → ')}</div>
- <pre>${esc(r.answer)}</pre>
- ${r.excerpts.length?`<details><summary>강의 근거 · ${r.excerpts.length}개 구절</summary>${r.excerpts.map(x=>`<pre>p.${x.page}　${esc(x.text)}</pre>`).join('')}</details>`:''}
+ <h2>논문 종합 요약</h2><pre class="digest">${esc(digest(r))}</pre>
  <header><h2>최신 논문 추천 · ${r.papers.length}편</h2><button data-refresh="${i}">↻ 다시 검색</button></header>
  <small>${esc(r.term)} · ${esc(r.status)} ${r.stamp?new Date(r.stamp*1000).toLocaleString():''}</small>
  ${visuals(r)}
@@ -106,7 +140,7 @@ async function run(data){
  if(busy)return
  busy=true
  create.inert=true
- $('#msg').textContent=data.action==='ask'?'강의와 논문을 확인하고 있습니다…':'불러오는 중…'
+ $('#msg').textContent=data.action==='ask'?'논문을 확인하고 있습니다…':'불러오는 중…'
  try{
  if(data.action==='create'){
    $('#msg').textContent='강의 자료를 읽고 있습니다…'
@@ -232,7 +266,10 @@ document.onclick=e=>{
 }
 $('#download').onclick=()=>{
  const a=document.createElement('a')
- const md=state.turns.map(([q,r])=>['## '+q,r.path.join(' → '),r.answer,r.status,...r.excerpts.map(x=>'p.'+x.page+' '+x.text),...[...r.papers,...r.reading].map(([d,t,i,s])=>d+' ['+t+'](https://arxiv.org/abs/'+i+')\n'+s)].join('\n\n')).join('\n\n')
+ const md=state.turns.map(([q,r])=>['## '+q,r.path.join(' → '),digest(r),r.status,...[...r.papers,...r.reading].map(([d,t,i,s],n)=>[
+   d+' ['+t+'](https://arxiv.org/abs/'+i+')',
+   ...evidenceRows(r.diagrams?.[n]||{}).map(([label,row])=>'- '+label+' — '+(row.summary||row.quote)),s
+ ].join('\n'))].join('\n\n')).join('\n\n')
  a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}))
  a.download='diffin.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }

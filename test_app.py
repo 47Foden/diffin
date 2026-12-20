@@ -26,8 +26,9 @@ class Notebook(unittest.TestCase):
     def test_focus_and_followup(self):
         first = self.ask()
         self.assertEqual(first["path"], ["AI","Transformer","Attention","KV Cache","MLA"])
-        self.assertEqual(first["excerpts"][0]["page"], 2)
-        self.assertIn("576", first["answer"])
+        self.assertEqual(app.passages("Intro\fAttention and KV Cache", "Attention")[0]["page"], 2)
+        self.assertNotIn("excerpts", first)
+        self.assertIn("[1]", first["answer"])
         self.assertEqual(self.ask("단점은?")["focus"], "MLA")
         self.fetch.assert_called_once_with("multi-head latent attention")
 
@@ -109,3 +110,25 @@ class Notebook(unittest.TestCase):
         result = {"papers": [["","", "1", ""]], "diagrams":[{"result":{"quote":"7×"}}]}
         apply_cards(result, {"cards":[{"id":"1", "result":"속도 10배"}], "answer":"ok"})
         self.assertNotIn("summary", result["diagrams"][0]["result"])
+
+    def test_paper_summary_and_additional_evidence(self):
+        abstract = ("Memory pressure is a bottleneck. We propose a new cache algorithm. "
+                    "It improves inference speed by 12%. We evaluate three models on WikiText. "
+                    "Storage was 4 GB on the test system. We do not test longer prompts. "
+                    "These findings suggest a benefit for short prompts.")
+        self.fetch.return_value = [["2025-01-01","Study","1",abstract]]
+        result = self.ask()
+        self.assertNotIn("Attention and KV Cache",result["answer"])
+        self.assertIn("short prompts",result["answer"])
+        rows = result["diagrams"][0]
+        self.assertIn("WikiText", rows["setup"]["quote"])
+        self.assertIn("4 GB", rows["measurement"]["quote"])
+        self.assertIn("longer prompts", rows["limit"]["quote"])
+        self.assertEqual(len(rows),len(set(r["quote"] for r in rows.values())))
+
+    def test_result_avoids_prior_work_and_reduction_order(self):
+        from insights import diagram
+        rows = diagram(["", "", "1", "Previous work [2] improves throughput by 20%. "
+                        "We discuss floating-point reduction order. "
+                        "We show that calibration changes the final model."])
+        self.assertEqual(rows["result"]["quote"], "We show that calibration changes the final model.")
