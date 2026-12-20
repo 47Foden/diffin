@@ -1,0 +1,6 @@
+{
+  "name": "diffin",
+  "private": true,
+  "scripts": {"build": "node build.mjs"},
+  "dependencies": {"pdfjs-dist":"5.4.624","idb-keyval":"6.2.2"}
+}

@@ -14,6 +14,8 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from outline import outline
+
 ROOT = Path(__file__).parent
 DB = os.getenv("DIFFIN_DB", ROOT / "diffin.sqlite3")
 SCHEMA = """
@@ -184,12 +186,14 @@ def ask(db, data, session):
     keys = concepts(q)
     explicit = data.get("term", "").strip()[:120]
     english = " ".join(re.findall(r"[A-Za-z][A-Za-z0-9-]+", q))
-    focus = explicit or (keys[-1] if keys else english or prior.get("focus") or topic)
-    term = EXPAND.get(focus, focus)
+    focus = data.get("focus", "").strip()[:100] or explicit or (keys[-1] if keys else english or prior.get("focus") or topic)
+    term = explicit or (prior.get("term") if focus == prior.get("focus") else None) or EXPAND.get(focus, focus)
     excerpts = passages(lecture, q + " " + focus + " " + topic + " " + chapter)
     path = list(dict.fromkeys([course, chapter, topic] +
                 concepts(" ".join(x["text"] for x in excerpts)) + keys + [focus]))
-    if focus not in (course, chapter, topic):
+    if focus == topic:
+        path = [course, chapter, topic]
+    elif focus not in (course, chapter):
         path.remove(focus)
         path.append(focus)
     papers, status, stamp = research(db, term, data.get("refresh"))
@@ -206,6 +210,8 @@ def ask(db, data, session):
         SELECT DISTINCT s.id,s.course,s.topic FROM nearby n JOIN edges e ON n.node=e.dst
         JOIN sessions s ON s.id=e.sid WHERE s.id<>? LIMIT 5""", (focus, sid))]
     answer = f"{topic}에서 {focus}로 이어지는 내용을 살펴볼게요."
+    if focus == topic:
+        answer = f"{focus} 관련 연구를 강의 내용과 함께 살펴볼게요."
     if prior and prior["focus"] == focus:
         answer = f"앞서 살펴본 {focus}에 이어 답할게요."
     if focus.lower() in ("mla", "multi-head latent attention"):
@@ -231,6 +237,9 @@ def ask(db, data, session):
 def api(db, data):
     action = data.get("action")
     sid = data.get("id")
+    if action == "analyze":
+        lecture = extract(data)
+        return dict(outline(lecture, concepts, EXPAND), lecture=lecture)
     if action == "create":
         labels = [data[k].strip() for k in ("course", "chapter", "topic")]
         if not all(0 < len(x) <= 100 for x in labels):

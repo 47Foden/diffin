@@ -1,0 +1,5 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {"api/research.py": {"includeFiles": "{app,outline}.py", "maxDuration": 60}}
+}
