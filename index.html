@@ -16,6 +16,16 @@ pre{font:inherit;white-space:pre-wrap}details{margin:12px 0}#chat{position:stick
 .upload:focus-within{outline:2px solid #126749}
 #choices{justify-content:flex-start;margin:12px 0 24px}
 #choices button{font-size:14px}
+.upload.over{background:#def4e5;border:2px solid #126749}
+.paper{border-top:1px solid #d7e0d9;margin-top:22px;padding-top:20px}
+.paper h3{line-height:1.45;margin:8px 0 18px}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.flow>div{position:relative;background:#f2f5f4;padding:14px;border-radius:12px;font-size:14px;word-break:normal}
+.flow>div:last-child{background:#e4f4eb}
+.flow>div+div:before{content:'→';color:#126749;position:absolute;left:-16px;top:14px}
+.flow p{margin-bottom:0}
+.paper footer details{flex:1;min-width:0}
+@media(max-width:1050px){.flow{grid-template-columns:1fr}.flow>div+div:before{content:'↓';top:-22px;left:18px}}
 </style>
 <aside><b class="logo">diffin</b><button class="green" id="new">＋ 새 세션</button><small>내 학습 세션</small><nav></nav></aside>
 <main>
@@ -35,10 +45,10 @@ pre{font:inherit;white-space:pre-wrap}details{margin:12px 0}#chat{position:stick
 </article>
 <article id="review" hidden>
 <header><h2>02　탐색할 소주제 선택</h2><small id="mode"></small></header>
-<div id="choices" class="row"></div>
+<div id="choices" class="row"></div><p id="source"></p>
 <div class="row"><label>과목<input name="course" maxlength="100" required></label><label>챕터<input name="chapter" maxlength="100" required></label><label>소주제<input name="topic" maxlength="100" required></label></div>
 <label>논문 검색어 · 영문 권장<input name="term" maxlength="100" required></label>
-<footer><small>추천 내용을 직접 수정할 수 있습니다.</small><button class="green">최신 연구 탐색 →</button></footer>
+<footer><small>추천 내용을 직접 수정할 수 있습니다.</small><button class="green">최신 논문 3편 탐색 →</button></footer>
 </article></form></section>
 <section id="notes" hidden><header><div><small id="course"></small><h1 id="topic"></h1></div><button id="download">노트 저장 ↓</button></header>
 <div id="thread"></div>
@@ -54,6 +64,27 @@ const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 function papers(rows){
  return rows.map(([date,title,id,abstract])=>`<details><summary>${esc(date)} · ${esc(title)}</summary><p>${esc(abstract)}</p><a href="https://arxiv.org/abs/${encodeURI(id)}" target="_blank" rel="noopener">arXiv 원문 ↗</a></details>`).join('')
 }
+function visuals(r){
+ if(!r.diagrams)return papers(r.papers)
+ const stages=[['problem','연구 배경'],['method','접근 방법'],['result','주요 결과']]
+ return r.papers.map(([date,title,id,abstract],i)=>{
+   const rows=r.diagrams[i]
+   const link='https://arxiv.org/abs/'+encodeURI(id)
+   const steps=stages.map(([key,label])=>{
+     const row=rows[key]
+     if(!row)return `<div><strong>${label}</strong><small>근거 구절 미확인</small></div>`
+     const content=esc(row.summary||row.quote)
+     return `<div><strong>${label}</strong><small>${esc(row.source)} · ${row.summary?'AI 요약':'원문 발췌'}</small>
+      <p>${content}</p>${row.summary?`<details><summary>근거 보기</summary>${esc(row.quote)}</details>`:''}</div>`
+   }).join('')
+   return `<section class="paper"><small>0${i+1}　·　${esc(date)} 제출</small>
+     <h3><a href="${link}" target="_blank" rel="noopener">${esc(title)} ↗</a></h3>
+     <div class="flow">${steps}</div>
+     <footer><details><summary>초록 읽기</summary>${esc(abstract)}</details>
+     <a href="https://arxiv.org/pdf/${encodeURI(id)}" target="_blank" rel="noopener">논문 PDF ↗</a></footer>
+   </section>`
+ }).join('')
+}
 function render(){
  const {sessions,id,turns}=state
  $('nav').innerHTML=sessions.map(([i,c,h,t])=>`<button data-id="${i}" class="${i===id?'active':''}"><small>${esc(c)} / ${esc(h)}</small>${esc(t)}</button>`).join('')
@@ -67,9 +98,9 @@ function render(){
  <small>✳ diffin · ${esc(r.mode)}</small><div class="path">${r.path.map(esc).join(' → ')}</div>
  <pre>${esc(r.answer)}</pre>
  ${r.excerpts.length?`<details><summary>강의 근거 · ${r.excerpts.length}개 구절</summary>${r.excerpts.map(x=>`<pre>p.${x.page}　${esc(x.text)}</pre>`).join('')}</details>`:''}
- <header><h2>연구 자료</h2><button data-refresh="${i}">↻ 다시 검색</button></header>
+ <header><h2>최신 논문 추천 · ${r.papers.length}편</h2><button data-refresh="${i}">↻ 다시 검색</button></header>
  <small>${esc(r.term)} · ${esc(r.status)} ${r.stamp?new Date(r.stamp*1000).toLocaleString():''}</small>
- ${papers(r.papers)}
+ ${visuals(r)}
  ${r.reading.length?'<h2>기초 읽기 · 고정 추천</h2>'+papers(r.reading):''}
  ${r.related.map(([j,c,t])=>`<button data-id="${j}">연결 세션 · ${esc(c)} / ${esc(t)}</button>`).join('')}
  </article>`).join('')||'<article>자료가 준비됐습니다. 관심 있는 개념이나 연구 방향을 질문해 보세요.</article>'
@@ -85,7 +116,7 @@ async function run(data){
    render()
    create.reset()
    clearReview()
-   $('#msg').textContent='최신 논문과 강의 근거를 찾고 있습니다…'
+   $('#msg').textContent='최신 논문 3편의 연구 방법과 결과를 분석하고 있습니다…'
    state=await request({action:'ask',id:state.id,focus:data.topic,term:data.term,
      question:data.topic+'의 최신 연구 동향, 주요 논문과 발전 방향을 정리해 줘.'})
  }
@@ -114,6 +145,8 @@ async function request(data){
  return cloud?(await import('./cloud.js')).notebook(data,post):post(data)
 }
 function selectPath(i){
+ const path=paths[i]
+ $('#source').textContent=path.quote?'강의 p.'+path.page+'　“'+path.quote+'”':''
  for(const key of ['course','chapter','topic','term'])create.elements[key].value=paths[i][key]
  Array.from($('#choices').children).forEach((b,j)=>b.classList.toggle('green',i===j))
 }
@@ -127,7 +160,7 @@ async function analyze(file){
  busy=true
  clearReview()
  create.inert=true
- $('#msg').textContent='강의 자료에서 과목과 연구 주제를 찾고 있습니다…'
+ $('#msg').textContent='강의 내용을 읽고 소주제를 추출하고 있습니다…'
  try{
    let data={action:'analyze',lecture:create.lecture.value}
    if(file){
@@ -148,7 +181,7 @@ async function analyze(file){
    const result=await request(data)
    lecture=result.lecture
    paths=result.paths
-   $('#mode').textContent=result.mode
+   $('#mode').textContent=result.mode+' · '+paths.length+'개 소주제'
    $('#choices').replaceChildren(...paths.map((path,i)=>{
      const b=document.createElement('button')
      b.type='button'
@@ -163,6 +196,25 @@ async function analyze(file){
    review.scrollIntoView({block:'nearest'})
  }catch(e){$('#msg').textContent=e.message}
  finally{busy=false;create.inert=false}
+}
+const dropzone=$('.upload')
+dropzone.ondragover=e=>{
+ e.preventDefault()
+ dropzone.classList.add('over')
+}
+dropzone.ondragleave=()=>dropzone.classList.remove('over')
+dropzone.ondrop=e=>{
+ e.preventDefault()
+ dropzone.classList.remove('over')
+ if(busy)return
+ const files=e.dataTransfer.files
+ if(files.length!==1||!/[.](pdf|txt|md)$/i.test(files[0].name)){
+   $('#msg').textContent='PDF, TXT, MD 파일 한 개를 올려 주세요.'
+   return
+ }
+ fileInput.value=''
+ create.lecture.value=''
+ analyze(files[0])
 }
 fileInput.onchange=()=>{
  create.lecture.value=''

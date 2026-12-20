@@ -10,6 +10,7 @@ class Notebook(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
         self.db.executescript(app.SCHEMA)
+        self.enterContext(patch("insights.body", return_value=[]))
         self.fetch = self.enterContext(patch("app.fetch", return_value=app.READING))
         self.enterContext(patch.dict(app.os.environ, OPENAI_API_KEY=""))
         self.sid = self.create("Attention")
@@ -63,7 +64,7 @@ class Notebook(unittest.TestCase):
     def test_ai_response(self):
         with patch.dict(app.os.environ, OPENAI_API_KEY="test"), patch("urllib.request.urlopen") as call:
             call.return_value.__enter__.return_value.read.return_value = json.dumps({
-                "output":[{"content":[{"type":"output_text","text":"요약 결과"}]}]})
+                "output":[{"content":[{"type":"output_text","text":json.dumps({"answer":"요약 결과","cards":[]})}]}]})
             self.assertEqual(self.ask()["answer"], "요약 결과")
 
     def test_analysis_without_key(self):
@@ -74,12 +75,12 @@ class Notebook(unittest.TestCase):
 
     def test_ai_paths(self):
         paths = [dict(course="AI", chapter="Systems", topic="캐시 양자화",
-                      term="KV Cache Quantization")]
+                      term="KV Cache Quantization", quote="KV Cache")]
         with patch.dict(app.os.environ, OPENAI_API_KEY="test"), patch("urllib.request.urlopen") as call:
             call.return_value.__enter__.return_value.read.return_value = json.dumps({
                 "output":[{"content":[{"type":"output_text","text":json.dumps({"paths":paths})}]}]})
             result = app.api(self.db, {"action":"analyze","lecture":"KV Cache"})
-            self.assertEqual(result["paths"], paths)
+            self.assertEqual(result["paths"], [dict(paths[0], page=1)])
             self.assertEqual(result["mode"], "AI 추천")
 
     def test_vercel_topic_search(self):
@@ -90,3 +91,22 @@ class Notebook(unittest.TestCase):
         self.fetch.assert_called_once_with("KV Cache Quantization")
         self.assertEqual(result["path"], ["AI","Systems","캐시 양자화"])
         self.assertEqual(result["papers"], app.READING)
+
+    def test_three_latest_diagrams(self):
+        self.fetch.return_value = [[f"2025-01-0{i}", "Study", str(i),
+                                   "Memory is a major bottleneck. We propose a new cache algorithm. "
+                                   "Experiments show a 12% improvement in speed."] for i in range(1,6)]
+        result = self.ask()
+        self.assertEqual([row[2] for row in result["papers"]], ["5","4","3"])
+        self.assertEqual(len(result["diagrams"]), 3)
+        self.assertIn("12%", result["diagrams"][0]["result"]["quote"])
+
+    def test_html_math_and_grounding(self):
+        from insights import Paragraphs, apply_cards
+        parser = Paragraphs()
+        parser.feed("<p>Our study measures a reduction in total storage relative to the baseline "
+                    "of <math>7×<annotation>7 times</annotation></math> on this example.</p>")
+        self.assertIn("7× on", parser.rows[0])
+        result = {"papers": [["","", "1", ""]], "diagrams":[{"result":{"quote":"7×"}}]}
+        apply_cards(result, {"cards":[{"id":"1", "result":"속도 10배"}], "answer":"ok"})
+        self.assertNotIn("summary", result["diagrams"][0]["result"])
