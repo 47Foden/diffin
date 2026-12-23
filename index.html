@@ -84,17 +84,37 @@ pre{font:inherit;white-space:pre-wrap}
 @media(max-width:760px){body{display:block}aside{padding:12px 5%}aside .logo{display:inline-block;margin:0 0 8px}aside #new{width:auto;float:right;margin:0}aside nav{display:flex;overflow:auto;clear:both}aside nav button{min-width:125px}main{padding-top:20px}}
 @media(max-width:540px){.setup-grid,.fact-grid,.flow{grid-template-columns:1fr}.report th{width:78px}.report th,.report td{padding:7px}}
 .upload{padding:24px}
-.concept-flow{background:#f1eafa;border:1px solid #e4d8f3;border-radius:18px;padding:clamp(17px,3vw,26px)}
-.concept-flow h2{font-size:clamp(24px,4vw,35px);margin:2px 0 5px}
-.concept-flow p{color:#4b3a63}
-.journey{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;list-style:none;padding:0;margin:18px 0 8px}
-.journey>li{position:relative;min-width:0;min-height:91px;background:#fff;border:1px solid var(--line);border-top:3px solid #a48bd8;border-radius:12px;padding:11px}
-.journey>li:not(:last-child)::after{content:'›';position:absolute;right:-9px;top:32px;color:#7854bb;font-weight:800;z-index:1}
-.journey h3{font-size:15px;margin-bottom:5px}
-.journey-node{display:block;text-align:left;width:100%;padding:8px;margin:5px 0 0;font-size:13px;line-height:1.45}
-.journey-node time{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
-.candidate-list{margin:14px 0;border:1px solid var(--line);background:white;border-radius:12px;padding:10px 12px}
-.candidate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+main{margin:0 auto;align-self:start}
+#setup{max-width:740px;margin:clamp(48px,18vh,200px) auto 0}
+.welcome{text-align:center;margin-bottom:30px}
+.welcome h1{font-size:clamp(27px,4vw,43px);letter-spacing:-.055em}
+.welcome p{color:var(--muted)}
+.composer{background:white;border:1px solid #d7cde8;padding:16px;border-radius:24px;box-shadow:0 9px 34px #41206c0c}
+.composer:focus-within,.composer.over{border-color:#835dc4;box-shadow:0 0 0 3px #eee5ff}
+.composer textarea{font-size:17px;outline:none;border:none;margin:0 0 10px;padding:5px 8px;resize:vertical}
+.composer .upload{flex:none;padding:9px 15px;min-width:0;background:#f4effb;border:0;border-radius:24px;font-size:14px}
+.composer button{border-radius:24px;padding:9px 21px}
+#attachment-info,#organize,#registered{margin:12px 4px}
+#review{margin-top:16px;border-radius:15px;padding:16px;background:#f1ecfb}
+#concepts{max-height:200px;overflow:auto;margin-top:6px}
+#notes h1{font-size:clamp(24px,3vw,34px);max-width:38ch}
+#research-flow{outline:none}
+.overview{margin:16px 0 22px;border-left:3px solid #7653ca;padding:10px 15px;background:#f3effc;font-size:17px;line-height:1.65}
+.journey{display:flex;flex-direction:column;gap:0;list-style:none;padding:0;margin:15px 0}
+.journey>li{position:relative;padding:0 0 12px 30px}
+.journey>li::before{content:'';position:absolute;top:19px;left:4px;border-radius:50%;background:#6643bf;width:11px;height:11px;box-shadow:0 0 0 4px #e6dcff}
+.journey>li:not(:last-child)::after{content:'';position:absolute;left:9px;top:34px;bottom:-14px;width:2px;background:#d6c6f5}
+.journey-node{width:100%;text-align:left;display:grid;grid-template-columns:100px 1fr;align-items:start;gap:3px 12px;padding:14px 18px}
+.journey-node .stage{color:#5d36ae;font-weight:750}
+.journey-node time{grid-column:1;grid-row:2;font-size:13px;color:var(--muted)}
+.journey-node strong{grid-column:2;grid-row:1;line-height:1.5}
+.node-note{grid-column:2;color:#514767;font-weight:400;font-size:14px}
+.journey-node[aria-pressed="true"]{background:#f0e9ff;border-color:#9879db}
+.stepper{margin:16px 0}
+.candidate-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:10px;margin-top:12px}
+.candidate-grid .journey-node{display:flex;flex-direction:column;gap:7px}
+.candidate-list{margin:15px 0}
+@media(max-width:560px){#setup{margin-top:44px}.journey-node{grid-template-columns:1fr auto;padding:12px}.journey-node time{grid-column:2;grid-row:1}.journey-node strong,.node-note{grid-column:1/-1;grid-row:auto}.candidate-grid{grid-template-columns:1fr}}
 .paper-card{margin-top:18px;scroll-margin-top:16px}
 .card-cover h3{color:#e8d6ff;margin:14px 0 5px;font-size:14px}
 .card-cover .takeaway{font-size:clamp(19px,2.5vw,26px)}
@@ -102,30 +122,34 @@ pre{font:inherit;white-space:pre-wrap}
 .card-body details p{margin:8px 0}
 .card-body .fact-grid{margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
 blockquote{margin:8px 0;padding:6px 10px;border-left:3px solid #a48bd8;color:#5c4a73}
-@media(max-width:560px){.journey{grid-template-columns:repeat(2,minmax(0,1fr))}.journey>li:nth-child(2)::after{display:none}.candidate-grid{grid-template-columns:1fr}.card-body .fact-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.candidate-grid{grid-template-columns:1fr}.card-body .fact-grid{grid-template-columns:1fr}}
 </style>
 <aside><b class="logo">diffin</b><button class="green" id="new">＋ 새 세션</button><small>내 학습 세션</small><nav></nav></aside>
 <main>
 <div id="msg" role="status"></div>
 <section id="setup">
-<div class="entry"><h1>강의에서 연구 흐름으로</h1><p>강의 페이지에서 개념을 고르고, 이후 연구의 변화를 따라가세요.</p></div>
-<form id="create"><article>
-<h2>연구 주제 찾기</h2>
-<div class="setup-grid">
-<label class="upload"><strong>강의 파일 끌어 놓기 또는 선택</strong>
-<input type="file" aria-label="강의 자료 선택" accept=".pdf,.txt,.md" id="file">
-<small>텍스트 PDF · TXT · MD　최대 10MB</small></label>
+<div class="welcome">
+  <h1>어떤 연구가 궁금한가요?</h1>
+  <p>개념을 입력하거나 강의를 첨부해 연구의 변화를 따라가세요.</p>
 </div>
-<label id="registered" hidden>저장된 강의 사용 <select id="saved-lecture"><option value="">강의 세션 선택</option></select></label>
-
-</article>
-<article id="review" hidden>
-<div id="concepts" aria-live="polite"></div>
-<h2>연구 주제 입력</h2>
-<div class="row"><label>과목<input name="course" placeholder="인공지능" maxlength="100"></label><label>챕터<input name="chapter" placeholder="챕터 이름" maxlength="100"></label><label>소주제<input name="topic" placeholder="찾아볼 개념" maxlength="100" required></label></div>
-<small>인용 관계와 검증·채택·학습 적합성 근거를 확인해 연구 흐름을 구성합니다.</small>
-<footer><button class="green">최신 연구 동향 탐색</button></footer>
-</article></form></section>
+<form id="create">
+ <div class="composer">
+  <textarea name="topic" rows="3" required maxlength="500" aria-label="키워드 또는 연구 질문" placeholder="키워드나 궁금한 주제를 입력하세요"></textarea>
+  <footer>
+   <label class="upload">＋ 강의 첨부<input type="file" aria-label="강의 자료 선택" accept=".pdf,.txt,.md" id="file"></label>
+   <button class="green" aria-label="연구 흐름 탐색">탐색 ↑</button>
+  </footer>
+ </div>
+ <small id="attachment-info">PDF · TXT · MD　최대 10MB</small>
+ <label id="registered" hidden>저장된 강의 <select id="saved-lecture"><option value="">강의 선택</option></select></label>
+ <section id="review" hidden>
+  <header><strong id="filename"></strong><button type="button" id="remove-file">첨부 해제</button></header>
+  <div id="concepts" aria-live="polite"></div>
+ </section>
+ <details id="organize"><summary>과목과 챕터 지정</summary>
+  <div class="row"><label>과목<input name="course" maxlength="100"></label><label>챕터<input name="chapter" maxlength="100"></label></div>
+ </details>
+</form></section>
 <section id="notes" hidden><header><div><small id="course"></small><h1 id="topic"></h1></div><button id="download">노트 저장 ↓</button></header>
 <div id="thread"></div>
 <form id="chat"><textarea name="question" required rows="2" placeholder="강의에서 더 알아보고 싶은 내용을 질문하세요."></textarea>
@@ -137,7 +161,7 @@ blockquote{margin:8px 0;padding:6px 10px;border-left:3px solid #a48bd8;color:#5c
 const $=s=>document.querySelector(s), create=$('#create'), chat=$('#chat')
 let state={}, busy=false, prepared=null, selectedPage=null
 const selectedCards=new Map()
-const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function papers(rows){
  return rows.map(([date,title,id,abstract])=>`<details><summary>${esc(date)} · ${esc(title)}</summary><p>${esc(abstract)}</p><a href="https://arxiv.org/abs/${encodeURI(id)}" target="_blank" rel="noopener">arXiv 원문 ↗</a></details>`).join('')
 }
@@ -209,38 +233,43 @@ function fact(row,label){
  return `<section class="fact"><h3>${esc(label)}</h3><p>${esc(short)}</p>
  ${more?`<details><summary>${row.source?esc(row.source)+' 보기':'자세히'}</summary><p>${esc(more)}</p></details>`:''}</section>`
 }
-const roleOrder=['원조','전환점','표준','최전선']
+
 function nodeButton(card,index,selected){
  return `<button class="journey-node" data-node="${esc(card.id)}" data-turn="${index}" aria-pressed="${card.id===selected}">
-  <time>${esc(card.date.slice(0,10))}</time><strong>${esc(compact(card.title,84))}</strong></button>`
+  <time>${esc(card.date.slice(0,10))}</time><strong>${esc(compact(card.title,84))}</strong>
+  <span class="node-note">${esc(compact(card.summary,115))}</span></button>`
 }
 function changeCard(card,result,verified){
  const facts=card.evidence||{}
  const badges=Object.entries(card.signals||{}).map(([label,url])=>
   `<a href="${sourceUrl(url)}" target="_blank" rel="noopener">${esc(label)} 근거 ↗</a>`).join('')
+ const survey=[...result.cards,...(result.reading_cards||[])].find(c=>/\b(survey|review)\b/i.test(c.title))
  const blocks=stages.slice(0,2).map(([key,label])=>fact(facts[key],label)).join('')
  return `<section class="paper-card" id="change-card" aria-label="변화 카드">
  <div class="card-cover">
  <div class="card-metadata"><span>${verified?esc(card.role):'추가 확인 필요'}</span><time>${esc(card.date.slice(0,10))}</time></div>
- <p class="paper-title">${esc(card.title)}</p>
- <h3>1층 · 무엇이 바뀌었나?</h3>
+ <p class="paper-title">${esc(card.title)} · ${esc(card.search_source||"논문")}</p>
+ <h3>무엇이 바뀌었나?</h3>
  <p class="takeaway">${esc(compact(card.summary,200)||'초록에서 핵심 내용을 확인하세요.')}</p>
  </div>
  <div class="card-body">
- <details><summary>2층 · 왜 바뀌었나?</summary>
+ <details><summary>왜 바뀌었나?</summary>
+ ${card.connection?`<p><strong>${esc(result.term)} 관련 초록 구절</strong></p><blockquote>${esc(card.connection)}</blockquote>`:''}
  ${card.reason?`<p>${esc(card.reason)}</p>`:''}
  ${blocks?`<div class="fact-grid">${blocks}</div>`:''}
  ${!card.reason&&!blocks?'<p>이유를 확인할 본문이 충분하지 않습니다.</p>':''}
  ${result.page?`<p><strong>강의 ${result.page}쪽 · ${esc(result.focus)}</strong></p>`:''}
  ${result.lecture_excerpt?`<blockquote>${esc(result.lecture_excerpt)}</blockquote>`:''}
  ${card.signals?.['적합성']?`<p><a href="${sourceUrl(card.signals['적합성'])}" target="_blank" rel="noopener">함께 읽을 자료 ↗</a></p>`:''}
+ <blockquote>확인 질문 · ${esc(result.concept||result.focus)}에서 이 연구가 해결하려는 문제와 접근법을 한 문장으로 설명할 수 있나요?</blockquote>
  </details>
- <details><summary>3층 · 흐름 속 어디인가?</summary>
+ <details><summary>흐름 속 어디인가?</summary>
  ${verified?`<p><strong>${esc(card.role)}</strong> · ${esc(card.date.slice(0,10))}</p>`:'<p>이 자료의 인용 관계와 흐름 속 위치는 추가 확인이 필요합니다.</p>'}
  ${card.related?`<p><a href="https://arxiv.org/abs/${encodeURIComponent(card.related)}" target="_blank" rel="noopener">연결된 연구 ↗</a></p>`:''}
+ ${survey?`<p><a href="${sourceUrl(survey.url)}" target="_blank" rel="noopener">서베이 논문 · ${esc(survey.title)} ↗</a></p>`:''}
  <a href="#research-flow">개념 흐름으로 돌아가기 ↑</a>
  </details>
- <details><summary>4층 · 믿을 만한가?</summary>
+ <details><summary>믿을 만한가?</summary>
  ${badges?`<div class="badges">${badges}</div>`:'<p>선정 근거가 충분히 확인되지 않았습니다.</p>'}
  ${facts.result?fact(facts.result,'주요 결과'):''}
  ${report(facts,card.excerpt||'')}
@@ -257,24 +286,35 @@ function timeline(result,index){
  const chosen=selectedCards.get(index)
  const card=[...verified,...reading].find(item=>item.id===chosen)
  const themes=result.themes||[]
- const overview=themes.length
-   ?`관련 논문에서 ${themes.map(esc).join(' · ')}를 다룹니다.`
-   :verified.length?`인용과 근거를 확인한 변화가 ${verified.length}건 있습니다.`
-   :reading.length?`관련 논문 ${reading.length}편을 찾았습니다. 연구 간 연결은 확인 중입니다.`
-   :'개념과 직접 연결되는 연구 흐름을 확인하지 못했습니다.'
- return `<div class="concept-flow" id="research-flow">
- <header><small>${result.page?`강의 ${result.page}쪽 · `:''}선택한 개념</small><button data-refresh="${index}">다시 탐색</button></header>
- <h2>${esc(result.focus)}의 연구 흐름</h2>
- <p>${overview}</p>
- </div>
- <ol class="journey" aria-label="개념 발전 타임라인">${roleOrder.map(role=>{
-   const nodes=verified.filter(c=>c.role===role)
-   return `<li><h3>${role}</h3>${nodes.length?nodes.map(c=>nodeButton(c,index,chosen)).join(''):'<small>확인된 노드 없음</small>'}</li>`
- }).join('')}</ol>
- ${result.status?`<p class="research-note">${esc(result.status)}</p>`:''}
- ${reading.length?`<details class="candidate-list" ${card&&reading.includes(card)?'open':''}><summary>추가 확인이 필요한 논문 ${reading.length}편</summary>
- <div class="candidate-grid">${reading.map(c=>nodeButton(c,index,chosen)).join('')}</div></details>`:''}
- ${card?changeCard(card,result,verified.includes(card)):''}`
+ const concept=result.concept||result.term||result.focus
+ const overview=result.overview||
+   (themes.length?'관련 논문에서 '+themes.join(' · ')+' 주제를 함께 다룹니다.':'')
+ const nodes=verified.length?verified:[...reading].sort((a,b)=>a.date.localeCompare(b.date))
+ const position=nodes.findIndex(c=>c.id===chosen)
+ return `<section id="research-flow" tabindex="-1">
+ <header><small>${result.page?`강의 ${result.page}쪽 · `:'주제 탐색 · '}${esc(concept)}</small><button data-refresh="${index}">↻ 다시 탐색</button></header>
+ ${overview?`<p class="overview">${esc(overview)}</p>`:''}
+ ${result.overview&&themes.length?`<small>관련 논문의 공통 주제 · ${esc(themes.join(' · '))}</small>`:''}
+ ${result.answer&&result.answer!==overview?`<details><summary>최근 논문 종합</summary><p>${esc(result.answer)}</p></details>`:''}
+ ${result.sources?.length&&result.answer?.match(/\[\d+\]/)?`<small>${result.sources.map((id,i)=>`<a target="_blank" rel="noopener" href="https://arxiv.org/abs/${encodeURIComponent(id)}">[${i+1}] ${esc(id)}</a>`).join(' · ')}</small>`:''}
+ ${nodes.length?`<h2>${verified.length?'연구 변화 타임라인':'관련 논문 · 발표 순서'}</h2>
+ ${!verified.length?'<small>논문 간 인용 관계는 추가 확인이 필요합니다.</small>':''}
+ <ol class="journey" aria-label="개념 발전 타임라인">${nodes.map(c=>`<li>
+ <button type="button" class="journey-node" data-turn="${index}" data-node="${esc(c.id)}" aria-pressed="${c.id===chosen}">
+ <span class="stage">${esc(c.role)}</span><time>${esc(c.date.slice(0,7))}</time>
+ <strong>${esc(compact(c.title,74))}</strong>
+ ${c.summary?`<span class="node-note">${esc(compact(c.summary,85))}</span>`:''}
+ </button></li>`).join('')}</ol>`:''}
+ ${verified.length&&reading.length?`<details class="candidate-list" open><summary>최근 관련 논문 ${reading.length}편 · 인용 관계 확인 필요</summary>
+ <div class="candidate-grid">${[...reading].sort((a,b)=>b.date.localeCompare(a.date)).map(c=>nodeButton(c,index,chosen)).join('')}</div></details>`:''}
+ ${result.status?`<small class="research-note">${esc(result.status)}</small>`:''}
+ </section>
+ ${card?changeCard(card,result,verified.includes(card)):''}
+ ${position>=0&&nodes.length>1?`<footer class="stepper">
+ <button data-turn="${index}" data-node="${esc(nodes[position-1]?.id||'')}" ${position?'':'disabled'}>← 이전 변화</button>
+ <small>${position+1} / ${nodes.length}</small>
+ <button data-turn="${index}" data-node="${esc(nodes[position+1]?.id||'')}" ${position+1<nodes.length?'':'disabled'}>다음 변화 →</button>
+ </footer>`:''}`
 }
 function render(){
  const {sessions,id,turns,lectures=[]}=state
@@ -302,6 +342,7 @@ function render(){
    if(i!==latestTimeline)return ''
    return `<article class="research">${timeline(r,i)}</article>`
  }
+ if(r.card&&r.card!==activeCard)return ''
  if(r.card)return `<div class="bubble">${esc(q)}</div><article><h2>${esc(r.status)}</h2><pre>${esc(r.answer)}</pre><a href="${sourceUrl(r.source)}" target="_blank" rel="noopener">논문 원문 ↗</a></article>`
  return`<div class="bubble">${esc(q)}</div><article>
  <small>✳ diffin · ${esc(r.mode)}</small><div class="path">${r.path.map(esc).join(' → ')}</div>
@@ -320,24 +361,26 @@ async function run(data){
  $('#msg').textContent=data.action==='ask'?'논문을 확인하고 있습니다…':'불러오는 중…'
  try{
  if(data.action==='create'){
-   $('#msg').textContent='강의 자료를 읽고 있습니다…'
-   data.lecture=prepared.lecture
-   data.pages=prepared.pages
+   $('#msg').textContent='탐색을 준비하고 있습니다…'
+   data.lecture=prepared?.lecture||''
+   data.pages=prepared?.pages||[]
  }
  state=await request(data)
  if(data.action==='create'){
    render()
+   chat.hidden=true
+   $('#thread').replaceChildren()
    create.reset()
    clearReview()
    $('#msg').textContent='논문과 선정 근거를 확인하고 있습니다…'
    state=await request({action:'explore',id:state.id,page:data.page,
-     question:data.topic+'의 최신 연구 동향, 주요 논문과 발전 방향을 정리해 줘.'})
+     question:data.topic})
  }
  render()
  $('#msg').textContent=''
  chat.reset()
  if(['ask','explore','create'].includes(data.action)){
-   const target=data.action==='create'||(data.action==='explore'&&!data.card)?$('.research'):$('#thread article:last-child')
+   const target=data.action==='create'||(data.action==='explore'&&!data.card)?$('#notes'):$('#thread article:last-child')
    target?.scrollIntoView({block:'start'})
  }
  else window.scrollTo(0,0)
@@ -362,8 +405,11 @@ async function request(data){
 function clearReview(){
  prepared=null
  selectedPage=null
+ delete create.topic.dataset.suggestion
  $('#concepts').replaceChildren()
- $('.upload small').textContent='텍스트 PDF · TXT · MD　최대 10MB'
+ $('#filename').textContent=''
+ fileInput.value=''
+ $('#saved-lecture').value=''
  review.hidden=true
 }
 async function chooseFile(file){
@@ -375,7 +421,7 @@ async function chooseFile(file){
    fileInput.value=''
    return
  }
- $('.upload small').textContent=file.name
+ $('#filename').textContent=file.name
  busy=true
  create.inert=true
  $('#msg').textContent='강의 페이지에서 개념을 찾고 있습니다…'
@@ -397,7 +443,8 @@ function displayConcepts(){
        button.textContent=item.page+'쪽 · '+concept
        button.onclick=()=>{
          selectedPage=item.page
-         create.topic.value=concept
+         if(!create.topic.value.trim()||create.topic.value===create.topic.dataset.suggestion)create.topic.value=concept
+         create.topic.dataset.suggestion=concept
          $('#concepts').querySelectorAll('button').forEach(b=>b.classList.toggle('green',b===button))
        }
        $('#concepts').append(button)
@@ -408,11 +455,11 @@ $('#saved-lecture').onchange=async e=>{
  if(busy||!e.target.value)return
  const id=Number(e.target.value)
  clearReview()
- create.reset()
  busy=true
  create.inert=true
  try{
    prepared=await request({action:'lecture',id})
+   $('#filename').textContent='저장된 강의'
    const [,course,chapter]=state.sessions.find(s=>s[0]===id)
    create.course.value=course
    create.chapter.value=chapter
@@ -438,7 +485,7 @@ async function readLecture(data,file){
    }
    if(!data.pdf&&!data.lecture.trim())throw Error('텍스트를 찾지 못했습니다. 스캔 PDF는 OCR 처리 후 올려 주세요.')
 }
-const dropzone=$('.upload')
+const dropzone=$('.composer')
 dropzone.ondragover=e=>{
  e.preventDefault()
  dropzone.classList.add('over')
@@ -459,19 +506,41 @@ dropzone.ondrop=e=>{
 fileInput.onchange=()=>{
  chooseFile(fileInput.files[0])
 }
-create.topic.oninput=()=>{
- selectedPage=null
- $('#concepts').querySelectorAll('button').forEach(b=>b.classList.remove('green'))
+$('#remove-file').onclick=clearReview
+create.topic.onkeydown=e=>{
+ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
+   e.preventDefault()
+   create.requestSubmit()
+ }
 }
-create.onsubmit=e=>{
+create.onsubmit=async e=>{
  e.preventDefault()
- if(busy||review.hidden||!prepared)return
+ if(busy)return
  const data=Object.fromEntries(new FormData(create))
  data.course=data.course.trim()||'개인 학습'
- data.chapter=data.chapter.trim()||'강의 탐색'
+ data.chapter=data.chapter.trim()||(prepared?'강의 탐색':'키워드 탐색')
  data.topic=data.topic.trim()
  if(!data.topic){create.topic.focus();return}
- run({...data,lecture:'',page:selectedPage,action:'create'})
+ const duplicate=state.sessions?.find(([,course,chapter,topic])=>
+   course===data.course&&chapter===data.chapter&&topic===data.topic)
+ if(duplicate&&state.lectures.includes(duplicate[0])!==!!prepared){
+   $('#msg').textContent='다른 자료로 만든 세션과 이름이 같습니다. 과목이나 챕터를 구분해 주세요.'
+   return
+ }
+ if(duplicate&&prepared){
+   try{
+     busy=true
+     const stored=await request({action:'lecture',id:duplicate[0]})
+     if(stored.lecture!==prepared.lecture)throw Error('같은 이름의 다른 강의가 있습니다. 과목이나 챕터를 구분해 주세요.')
+   }catch(error){$('#msg').textContent=error.message;return}
+   finally{busy=false}
+ }
+ if(duplicate){
+   selectedCards.clear()
+   run({id:duplicate[0],page:selectedPage,question:data.topic,action:'explore',refresh:true})
+   return
+ }
+ run({...data,keyword:!prepared,page:selectedPage,action:'create'})
 }
 chat.onsubmit=e=>{
  e.preventDefault()
@@ -490,7 +559,7 @@ document.onclick=e=>{
    const card=$('#change-card')
    card?.setAttribute('tabindex','-1')
    card?.focus({preventScroll:true})
-   card?.scrollIntoView({block:'nearest'})
+   card?.scrollIntoView({block:'start'})
  }
  if(b.dataset.cardQuestion){
    chat.dataset.card=b.dataset.cardQuestion

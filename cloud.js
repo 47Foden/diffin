@@ -48,7 +48,8 @@ export async function notebook(data,post){
     if(prior<0)book.turns.push(turn)
     else{
       const previous=book.turns[prior][1]
-      if(!result.cards.length&&!result.reading_cards.length){
+      if(!result.reading_cards.length&&result.cards.every(c=>c.search_source==='문헌 정리')
+          &&(previous.cards.length||previous.reading_cards?.length)&&previous.page===result.page){
         result.cards=previous.cards
         result.reading_cards=previous.reading_cards||[]
         if(result.cards.length||result.reading_cards.length)result.status+=' 이전 검색 결과를 표시합니다.'

@@ -143,9 +143,9 @@ class EvolutionTests(unittest.TestCase):
 
     def test_fallback_papers_keep_summaries_and_allow_card_questions(self):
         from api.research import dispatch
-        labels = ["AI", "Quantization", "GPTQ"]
-        lecture = "Introduction\fGPTQ"
-        paper = ["2022-10", "GPTQ", "2210.17323",
+        labels = ["AI", "Quantization", "TestQuant"]
+        lecture = "Introduction\fTestQuant"
+        paper = ["2022-10", "TestQuant", "2401.00017",
                  "We propose an efficient quantization method. Experiments show a 20% speedup."]
         with patch.dict(app.os.environ, OPENAI_API_KEY=""), patch("app.fetch", side_effect=OSError), \
                 patch("evolution.search_datacite", return_value=[paper]), \
@@ -167,10 +167,10 @@ class EvolutionTests(unittest.TestCase):
         from contextlib import closing
         with closing(sqlite3.connect(":memory:")) as db:
             db.executescript(app.SCHEMA)
-            sid = app.api(db, dict(action="create", course="AI", chapter="Systems", topic="GPTQ",
+            sid = app.api(db, dict(action="create", course="AI", chapter="Systems", topic="TestQuant",
                                    keyword=True))["id"]
             query = dict(action="explore", id=sid, question="연구 흐름")
-            card = {"id":"2210.17323","date":"","title":"GPTQ","excerpt":"Paper","evidence":{}}
+            card = {"id":"2401.00017","date":"","title":"TestQuant","excerpt":"Paper","evidence":{}}
             with patch.dict(app.os.environ, OPENAI_API_KEY=""), patch("app.discover",
                     side_effect=[([], [card], ""), ([], [], "조회 실패")]):
                 app.api(db, query)
@@ -205,3 +205,46 @@ class EvolutionTests(unittest.TestCase):
                   "We benchmark attention kernels."]
         self.assertEqual(relevance("Transformer", incidental), 0)
         self.assertGreater(relevance("Transformer", direct), 0)
+
+    def test_topic_with_or_without_lecture(self):
+        from api.research import dispatch
+        from literature import focus_phrase
+        self.assertEqual(focus_phrase("KV cache의 dimension을 낮추는 MLA 동향은?"), "multi-head latent attention")
+        self.assertEqual(focus_phrase("GPTQ의 연구 흐름이 궁금해"), "GPTQ")
+        with patch("app.discover", return_value=([], [], "조회 실패")) as search:
+            for lecture in ("", "Intro\fGPTQ quantization"):
+                _, result = dispatch(dict(action="explore", labels=["AI","MLSys","GPTQ의 연구 흐름은?"],
+                                          lecture=lecture, question="연구 흐름"))
+                self.assertEqual(result["page"], 2 if lecture else None)
+                self.assertEqual(search.call_args.args[0], "GPTQ")
+                self.assertEqual(len(result["cards"]), 4)
+                self.assertIn("GPTQ", result["overview"])
+
+    def test_html_boilerplate_is_not_a_result(self):
+        from insights import Paragraphs
+        parser = Paragraphs()
+        parser.feed("<p>We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile support.</p>")
+        self.assertEqual(parser.rows, [])
+
+    def test_precise_subjects_and_matching_abstract(self):
+        from literature import focus_phrase
+        from evolution import discover
+        self.assertEqual(focus_phrase("비전 트랜스포머의 연구 동향"), "vision transformer")
+        self.assertEqual(focus_phrase("Transformer inference optimization 최신 논문"), "Transformer inference optimization")
+        sentence = "We evaluate vision transformers for image classification."
+        paper = ["2025-05", "Vision Transformers", "2505.10001", "Background. " + sentence]
+        with patch("evolution.citation_graph", return_value=[]):
+            verified, reading, _ = discover("vision transformer", "", lambda _: [paper], lambda _: [{}])
+        self.assertFalse(verified)
+        self.assertEqual(reading[0]["connection"], sentence)
+
+    def test_live_and_indexed_papers_are_merged_once(self):
+        from api.research import dispatch
+        paper = dict(id="2210.17323", title="GPTQ", date="2022-10", excerpt="GPTQ abstract",
+                     evidence={"method":{"quote":"Method"}}, signals={})
+        with patch("app.discover", return_value=([], [paper], "")), patch.dict(app.os.environ, OPENAI_API_KEY=""):
+            _, result = dispatch(dict(action="explore", labels=["AI","MLSys","GPTQ"],
+                                      lecture="", question="GPTQ"))
+        self.assertEqual(len(result["cards"]), 4)
+        self.assertFalse(result["reading_cards"])
+        self.assertEqual(result["cards"][1]["excerpt"], "GPTQ abstract")

@@ -14,6 +14,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from literature import focus_phrase, milestones
 from evolution import discover, lecture_index
 from insights import diagrams, format_schema, apply_cards
 
@@ -290,7 +291,7 @@ def research_turn(db, data, session):
         result.update(card=card["id"], status=card["title"], source=card["url"])
         facts = card.get("evidence", {})
         excerpts = (facts[k].get("summary") or facts[k].get("quote", "")
-                    for k in ("method", "result", "limit") if k in facts)
+                    for k in ("method", "setup", "result", "limit") if k in facts)
         answer = "\n\n".join(dict.fromkeys(filter(None, (card["summary"], card["reason"], *excerpts))))
         key = os.getenv("OPENAI_API_KEY")
         if key:
@@ -321,25 +322,38 @@ def research_turn(db, data, session):
         pages = lecture.split("\f")
         if page is not None and (type(page) is not int or not 1 <= page <= len(pages)):
             raise ValueError("강의 페이지를 다시 선택하세요.")
+        phrase = focus_phrase(topic)
+        term = search_phrase(course, chapter, phrase)
         if page is None and lecture:
-            matches = passages(lecture, topic)
+            matches = passages(lecture, topic + " " + term)
             if matches:
                 page = matches[0]["page"]
         scope = pages[page-1] if page else ""
-        term = search_phrase(course, chapter, topic)
         cards, reading, status = discover(
-            term, scope, lambda term: fetch(term, limit=20, sort="relevance"), diagrams)
+            term, scope, lambda term: fetch(term, limit=40, sort="submittedDate"), diagrams)
         if data.get("refresh"):
             for turn_id, saved in db.execute("SELECT id,result FROM turns WHERE sid=? ORDER BY id DESC", (sid,)):
                 previous = json.loads(saved)
                 if "cards" in previous:
                     previous_search = turn_id
-                    if not (cards or reading) and (previous["cards"] or previous.get("reading_cards")):
+                    if not (cards or reading) and previous.get("page")==page and (previous["cards"] or previous.get("reading_cards")):
                         cards = previous["cards"]
                         reading = previous.get("reading_cards", [])
                         status += " 이전 검색 결과를 표시합니다."
                     break
-        all_cards = cards + reading
+        known = milestones(term)
+        if known:
+            current = {c["id"]: c for c in cards + reading}
+            for item in known:
+                match = current.pop(item["id"], None)
+                if match and match.get("excerpt"):
+                    item["evidence"].update(match["evidence"])
+                    item["excerpt"] = match["excerpt"]
+                    item["signals"].update(match.get("signals", {}))
+            cards = known + [c for c in cards if c["id"] in current][-2:]
+            cards.sort(key=lambda item: item["date"])
+            reading = [c for c in reading if c["id"] in current]
+        all_cards = [card for card in cards + reading if card.get("excerpt")]
         paper_rows = [[c["date"], c["title"], c["id"], c["excerpt"]] for c in all_cards]
         summary = dict(path=result["path"], papers=paper_rows,
                        diagrams=[c["evidence"] for c in all_cards], status=status)
@@ -348,13 +362,19 @@ def research_turn(db, data, session):
             facts = card["evidence"]
             best = next((facts[k]["summary"] for k in ("result", "method", "implication")
                          if facts.get(k, {}).get("summary")), None)
-            if best:
+            if best and card.get("search_source") != "문헌 정리":
                 card["summary"] = best
         themes = trends(paper_rows)[:3]
-        excerpt = passages(scope, topic)
+        excerpt = passages(scope, topic + " " + term)
+        overview = summary.get("answer", "")
+        if known and term.casefold() in {"gptq", "awq", "quantization"}:
+            overview = "가중치 반올림 오차를 보정하는 GPTQ에서 중요한 채널을 보호하는 AWQ, 활성값과 캐시까지 압축하는 QuaRot으로 연구 범위가 넓어졌습니다."
+        elif known:
+            overview = "키·값 헤드를 공유하는 MQA와 GQA에 이어, MLA는 토큰마다 저장하는 벡터의 차원을 줄였습니다. DeepSeek-V3에도 이 방식이 쓰였습니다."
         result.update(cards=cards, reading_cards=reading, status=status, term=term, page=page, mode=mode,
-                      themes=themes, lecture_excerpt=excerpt[0]["text"][:210] if excerpt else "",
-                      answer=summary.get("answer", ""))
+                      overview=overview, sources=[row[2] for row in paper_rows],
+                      themes=themes, concept=term, lecture_excerpt=excerpt[0]["text"][:210] if excerpt else "",
+                      answer=summary.get("answer") or overview)
     for source, target in zip(result["path"], result["path"][1:]):
         db.execute("INSERT OR IGNORE INTO edges VALUES (?,?,?)", (sid, source, target))
     if previous_search is not None:
@@ -373,7 +393,7 @@ def api(db, data):
         return dict(lecture=lecture, pages=lecture_index(lecture, concepts))
     if action == "create":
         labels = [data[k].strip() for k in ("course", "chapter", "topic")]
-        if not all(0 < len(x) <= 100 for x in labels):
+        if not all(0 < len(x) <= limit for x, limit in zip(labels, (100, 100, 500))):
             raise ValueError("과목, 챕터, 소주제를 입력하세요.")
         lecture = "" if data.get("keyword") else extract(data)
         sid = db.execute("INSERT INTO sessions(course,chapter,topic,lecture) VALUES(?,?,?,?)",

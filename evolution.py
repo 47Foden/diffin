@@ -36,7 +36,7 @@ def search_datacite(term):
         abstract = next((d["description"] for d in attrs.get("descriptions", [])
                          if d["descriptionType"] == "Abstract"), "")
         titles = attrs.get("titles") or []
-        if not titles or not abstract or phrase.casefold() not in (titles[0]["title"] + " " + abstract).casefold():
+        if not titles or not abstract:
             continue
         date = next((d["date"] for d in attrs.get("dates", []) if d["dateType"] == "Submitted"),
                     f"20{ident[:2]}-{ident[2:4]}")
@@ -89,11 +89,17 @@ def openreview(title):
     return None
 
 
-def relevance(term, paper):
+def term_pattern(term):
     tokens = re.findall(r"\w+", term.casefold())
     if not tokens:
-        return 0
-    query = r"(?<!\w)" + r"[\s-]+".join(map(re.escape, tokens)) + r"(?!\w)"
+        return r"(?!)"
+    if len(tokens[-1]) > 4 and tokens[-1].endswith("s") and not tokens[-1].endswith("ss"):
+        tokens[-1] = tokens[-1][:-1]
+    return r"(?<!\w)" + r"[\s-]+".join(map(re.escape, tokens)) + (r"s?" if len(tokens[-1]) > 3 else "") + r"(?!\w)"
+
+
+def relevance(term, paper):
+    query = term_pattern(term)
     title = bool(re.search(query, paper[1].casefold()))
     matches = re.findall(query, paper[3].casefold())
     if title:
@@ -121,7 +127,12 @@ def discover(term, taught, fetch, diagrams):
     if not candidates:
         return [], [], "검색 결과가 없습니다. 영문 약어나 관련 용어로 다시 검색해 보세요."
 
-    candidates.sort(key=lambda row: (relevance(term, row), row[0]), reverse=True)
+    context = set(re.findall(r"[a-z]{4,}", taught.lower())) - set(term.lower().split())
+    context -= {"this", "from", "that", "with", "lecture", "chapter", "have", "their", "which"}
+    def rank(row):
+        overlap = context.intersection(re.findall(r"[a-z]{4,}", row[1].lower()))
+        return relevance(term, row), min(len(overlap), 2), row[0]
+    candidates.sort(key=rank, reverse=True)
     by_id = {re.sub(r"v\d+$", "", row[2]): row for row in candidates}
     # Rank anchors by concept in title, then age. Failure of one anchor preserves the others.
     anchor_order = sorted(by_id, key=lambda ident: (
@@ -158,7 +169,8 @@ def discover(term, taught, fetch, diagrams):
             signals = {"관계": link}
             if recognized and set(paper.get("publicationTypes") or []) & {"Conference", "JournalArticle"}:
                 signals["검증"] = link
-            if guide or (taught and term.casefold() in taught.casefold()):
+            if guide or (taught and term.casefold() in taught.casefold()) or (
+                    relevance(term, by_id[ident]) == 3 and relevance(term, ["", "", "", by_id[ident][3]])):
                 signals["적합성"] = guide or ("https://arxiv.org/abs/" + by_id[ident][2])
             if "적합성" not in signals:
                 continue
@@ -176,7 +188,11 @@ def discover(term, taught, fetch, diagrams):
     eligible_ids = [ident for ident in shortlist if eligible(options[ident]["signals"])]
     eligible_ids.sort(key=lambda ident: (ROLES.index(options[ident]["role"]), by_id[ident][0]))
     reading_ids = [ident for ident in by_id if ident not in eligible_ids]
-    selected = eligible_ids + reading_ids[:max(0, 4-len(eligible_ids))]
+    if reading_ids:
+        newest = max(reading_ids, key=lambda ident: by_id[ident][0])
+        reading_ids.remove(newest)
+        reading_ids.insert(0, newest)
+    selected = eligible_ids + reading_ids[:max(1, 4-len(eligible_ids))]
     facts_by_id = dict(zip(selected, diagrams([by_id[ident] for ident in selected])))
     cards, reading = [], []
     for ident in selected:
@@ -186,13 +202,15 @@ def discover(term, taught, fetch, diagrams):
         metadata = options[ident] if verified else {}
         takeaway = next((facts[key]["quote"] for key in ("result", "method", "implication")
                          if key in facts), abstract.split(". ", 1)[0])
-        card = dict(id=ident, date=date[:10], title=title, role=metadata.get("role", "탐색 자료"),
+        connection = next((sentence for sentence in re.split(r"(?<=[.!?])\s+", abstract)
+                           if re.search(term_pattern(term), sentence.casefold())), "")
+        card = dict(connection=connection, id=ident, date=date[:10], title=title, role=metadata.get("role", "탐색 자료"),
                     related=metadata.get("related"), signals=metadata.get("signals", {}),
                     reason=metadata.get("context", ""), url="https://arxiv.org/abs/" + version,
                     summary=takeaway, excerpt=abstract, evidence=facts, search_source=source)
         (cards if verified else reading).append(card)
     if len(cards) < 4:
-        status.append("인용·검증 기준을 충족한 자료만 타임라인에 표시합니다.")
+        status.append("실시간 검색에서 인용·검증 기준을 충족한 논문이 4편 미만입니다.")
     return cards, reading, " ".join(dict.fromkeys(status))
 
 

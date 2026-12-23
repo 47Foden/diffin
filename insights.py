@@ -28,7 +28,10 @@ class Paragraphs(HTMLParser):
             self.annotation = False
         if tag == "p" and self.current is not None:
             text = " ".join("".join(self.current).split())
-            if len(text) >= 80:
+            if len(text) >= 80 and not re.search(
+                    r"improve HTML versions|feedback helps enhance accessibility|"
+                    r"report (?:an? )?(?:accessibility|rendering|conversion) (?:issue|error)|"
+                    r"HTML conversions sometimes|arXiv.*(?:feedback form|experimental HTML)", text, re.I):
                 self.rows.append(text)
             self.current = None
 
