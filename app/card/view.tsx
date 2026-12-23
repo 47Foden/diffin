@@ -1,4 +1,5 @@
 "use client";
+import Chat from "@/components/Chat";
 import { useEffect, useState } from "react";
 import type { Card } from "@/types";
 import type { Input } from "@/lib/cards";
@@ -109,7 +110,9 @@ export default function CardView({ query }: { query: Input }) {
           저장된 데모 결과
         </p>
       )}
-      <ChangeCard card={card} />
+      <ChangeCard card={card}>
+        <Chat query={{ ...query, demo: !!card.saved }} />
+      </ChangeCard>
     </>
   );
 }
