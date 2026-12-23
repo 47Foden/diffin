@@ -118,12 +118,31 @@ export function buildTimeline(
   pick("표준", adopted.length ? adopted : mature);
   pick("최전선", recent);
   pick("전환점", confident);
-  // Fill only when the card would otherwise be too thin, and say so.
-  if (nodes.length < 3) {
-    const weak = related
-      .filter((c) => relationOf(c.paper)?.confidence === "low")
-      .sort((a, b) => score(b) - score(a));
-    pick("전환점", weak, true);
+  // Aim for five papers. Remaining places take weaker candidates, marked "근거 약함":
+  // low-confidence relations, then verified LLM lineage proposals, then other citing papers.
+  const tier = (c: Citation) => {
+    const r = relationOf(c.paper);
+    if (evaluate(c.paper).signals.relation) return 0;
+    if (c.proposedBy === "llm") return 1;
+    if (r?.relation === "비교") return 2;
+    return 3;
+  };
+  const rest = citations
+    .filter((c) => inRange(c.paper) && !taken(c.paper))
+    .sort((a, b) => tier(a) - tier(b) || score(b) - score(a));
+  for (const c of rest) {
+    if (nodes.length >= MAX_PAPERS) break;
+    const frontierFull =
+      nodes.filter((n) => n.role === "최전선").length >= limit["최전선"];
+    const role: Role =
+      c.paper.year >= year - 2 && !frontierFull ? "최전선" : "전환점";
+    const node = evaluate(c.paper);
+    nodes.push({
+      ...node,
+      changed: node.changed || c.hypothesis || "",
+      role,
+      relaxed: true,
+    });
   }
   return nodes.sort((a, b) => a.year - b.year).slice(0, MAX_PAPERS);
 }

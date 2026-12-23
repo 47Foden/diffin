@@ -78,8 +78,8 @@ export async function generate(q: Input, progress?: (n: number) => void) {
         .slice(0, 10),
     ),
   };
-  // The origin plus at least two follow-ups make a lineage.
-  if (data.timeline.length < 3 || !process.env.LLM_API_KEY)
+  // The origin plus at least one follow-up make a timeline.
+  if (data.timeline.length < 2 || !process.env.LLM_API_KEY)
     throw new Insufficient({
       ...discovery,
       related: await describeRelated(related.slice(0, 10)),
