@@ -1,4 +1,5 @@
 "use client";
+import { SelectionGuide } from "./SignalBadges";
 import { useState, useEffect } from "react";
 import type { Card, Role } from "@/types";
 import { ArrowRight, ChevronDown } from "lucide-react";
@@ -150,6 +151,7 @@ export default function ChangeCard({
           ))}
         </Layer>
       </article>
+      <SelectionGuide />
       {children}
     </EvidencePanel>
   );

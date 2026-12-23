@@ -1,4 +1,5 @@
 "use client";
+import SignalBadges from "./SignalBadges";
 import { useState } from "react";
 import type { Card, TimelineNode } from "@/types";
 import { Badge, Summary } from "./PaperSummary";
@@ -73,6 +74,7 @@ export default function Timeline({
           <h3 className="my-3 font-mono text-sm font-semibold">
             {selected.title}
           </h3>
+          <SignalBadges signals={selected.signals} />
           <Summary row={row} />
           {url && /^https?:\/\//.test(url) && (
             <a

@@ -1,0 +1,79 @@
+"use client";
+import { useRef, useState } from "react";
+import type { Signals } from "@/types";
+const labels = {
+  relation: [
+    "관계",
+    "후속 연구가 이 방법을 바꾸거나 넓혔다는 인용 근거가 있음",
+  ],
+  verified: ["검증", "학회·저널에 실렸거나 전문가 리뷰가 있음"],
+  adopted: ["채택", "실제 모델이나 라이브러리에서 사용된 기록이 있음"],
+  suitable: ["적합성", "학부 강의 수준에서 읽을 수 있는 자료가 있음"],
+};
+export default function SignalBadges({ signals }: { signals: Signals }) {
+  const [active, set] = useState<keyof Signals>();
+  return (
+    <div onMouseLeave={() => set(undefined)}>
+      <div className="flex flex-wrap gap-1.5">
+        {(Object.keys(labels) as (keyof Signals)[]).map((k) => (
+          <button
+            key={k}
+            aria-expanded={active === k}
+            onMouseEnter={() => set(k)}
+            onFocus={() => set(k)}
+            onBlur={() => set(undefined)}
+            onClick={() => set(k)}
+            className={
+              "rounded-full px-2 py-1 text-xs font-semibold " +
+              (signals[k] ? "bg-accent text-paper" : "bg-line/50 text-muted")
+            }
+          >
+            {signals[k] ? "✓ " : ""}
+            {labels[k][0]}
+          </button>
+        ))}
+      </div>
+      {active && (
+        <p className="sub mt-2 rounded-panel bg-canvas p-3" role="tooltip">
+          {labels[active][1]}
+          {!signals[active] && " · 이 논문에서는 미확인"}
+        </p>
+      )}
+    </div>
+  );
+}
+export function SelectionGuide() {
+  const ref = useRef<HTMLDialogElement>(null);
+  return (
+    <footer className="sub mt-5 flex flex-wrap justify-between gap-3">
+      <button
+        className="hover:text-accent"
+        onClick={() => ref.current?.showModal()}
+      >
+        이 자료는 어떻게 골랐나요?
+      </button>
+      <span>Data from Semantic Scholar</span>
+      <dialog
+        ref={ref}
+        className="panel m-auto max-w-[min(440px,90vw)] space-y-4 leading-6 text-ink backdrop:bg-ink/20"
+      >
+        <h2 className="text-lg font-bold">연구 선정 기준</h2>
+        <p>
+          원조 논문에서 출발해, 그 방법을 대체하거나 확장했다는 인용 근거가 있는
+          후속 연구를 살펴봅니다.
+        </p>
+        <p>
+          검증·채택·적합성 중 두 가지 이상이 확인된 연구를 우선합니다. 적합성은
+          게재처나 서베이 유무로 판단합니다.
+        </p>
+        <p>
+          4편을 채우지 못하면 한 가지만 확인된 연구도 포함하고 ‘근거 약함’을
+          표시합니다. 인용 빈도, 채택 여부, 발표 시점에 따라 역할을 나눕니다.
+        </p>
+        <button className="primary" onClick={() => ref.current?.close()}>
+          닫기
+        </button>
+      </dialog>
+    </footer>
+  );
+}
