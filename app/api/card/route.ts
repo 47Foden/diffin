@@ -1,20 +1,63 @@
 import { generate, input } from "@/lib/cards";
+import { snapshot } from "@/lib/snapshots";
 import { Upstream } from "@/lib/http";
 export async function POST(req: Request) {
   const q = input.safeParse(await req.json().catch(() => null));
   if (!q.success) return Response.json({ error: "input" }, { status: 400 });
-  try {
-    return Response.json(await generate(q.data));
-  } catch (e) {
-    const status =
-      e instanceof Upstream
-        ? e.status
-        : e instanceof Error && e.message === "seed"
-          ? 404
-          : 422;
-    return Response.json(
-      { error: status === 404 ? "seed" : "evidence" },
-      { status },
-    );
+  async function run(progress?: (stage: number) => void) {
+    const start = Date.now();
+    try {
+      const data = await generate(q.data!, (stage) => {
+        console.info(
+          "card",
+          ["seed", "citations", "relations", "write"][stage],
+          Date.now() - start,
+          "ms",
+        );
+        progress?.(stage);
+      });
+      return { status: 200, data };
+    } catch (e) {
+      const status =
+        e instanceof Upstream
+          ? e.status
+          : e instanceof Error && e.message === "seed"
+            ? 404
+            : 422;
+      console.warn("card", status, Date.now() - start, "ms");
+      const demo = await snapshot(q.data!);
+      return demo
+        ? { status: 200, data: { ...demo, saved: true } }
+        : {
+            status,
+            data: {
+              error:
+                status === 404 ? "seed" : status === 429 ? "rate" : "evidence",
+            },
+          };
+    }
   }
+  if (!req.headers.get("accept")?.includes("text/event-stream")) {
+    const { data, status } = await run();
+    return Response.json(data, { status });
+  }
+  const stream = new ReadableStream({
+    async start(c) {
+      const send = (event: unknown) => {
+        if (!req.signal.aborted)
+          c.enqueue(
+            new TextEncoder().encode("data: " + JSON.stringify(event) + "\n\n"),
+          );
+      };
+      send(await run((stage) => send({ stage })));
+      if (!req.signal.aborted) c.close();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }

@@ -9,6 +9,7 @@ export default async function Page({
     <CardView
       key={JSON.stringify(q)}
       query={{
+        demo: q.demo === "1",
         concept: q.concept || "",
         purpose: q.purpose === "latest" ? "latest" : "flow",
         learnedContext: q.context,

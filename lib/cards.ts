@@ -1,3 +1,4 @@
+import { snapshot } from "./snapshots";
 import { lecturePages } from "./lecture";
 import { z } from "zod";
 import { get, set, hash } from "./cache";
@@ -5,6 +6,7 @@ import type { Card } from "@/types";
 import { research } from "./pipeline";
 import { evidenceFor, writeCard } from "./steps/card";
 export const input = z.object({
+  demo: z.boolean().optional(),
   concept: z.string().trim().min(1).max(180),
   purpose: z.enum(["flow", "latest"]),
   learnedContext: z.string().max(500).optional(),
@@ -36,6 +38,10 @@ export const keyFor = (q: Input) =>
   );
 export async function generate(q: Input, progress?: (n: number) => void) {
   const key = keyFor(q);
+  if (q.demo) {
+    const saved = await snapshot(q);
+    if (saved) return { ...saved, saved: true };
+  }
   const hit = await get<Card>(key);
   if (hit) return hit;
   progress?.(0);

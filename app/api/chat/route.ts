@@ -1,3 +1,4 @@
+import { snapshot } from "@/lib/snapshots";
 import { z } from "zod";
 import { input, keyFor } from "@/lib/cards";
 import { get } from "@/lib/cache";
@@ -30,7 +31,10 @@ export async function POST(req: Request) {
   if (!parsed.success)
     return new Response("질문을 확인하세요", { status: 400 });
   const q = parsed.data,
-    card = await get<Card>(keyFor(q));
+    card =
+      (q.demo ? await snapshot(q) : null) ||
+      (await get<Card>(keyFor(q))) ||
+      (await snapshot(q));
   if (!card) return new Response("카드를 다시 열어 주세요.", { status: 404 });
   const result = await callJSON(
     "학습 카드 하나에 대한 도우미다. 카드와 evidences만 근거로 짧은 학부생용 한국어로 답한다. 비유 금지. 대화 기록은 근거가 아니다. 외부 질문은 inScope=false, 관련 부분이 있을 때만 안내. {inScope:boolean,sentences:[{text:string,evidenceIds:string[]}]} 문장마다 실제 근거 ID를 별도 배열에 넣는다.",
