@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { GET } from "@/app/api/lineage/route";
-test("BatchNorm retries 429, filters, ranks and caches", async (t) => {
+test("BatchNorm retries 429, keeps influential or method citations, ranks and caches", async (t) => {
   process.env.DIFFIN_CACHE = await mkdtemp(tmpdir() + "/diffin-");
   process.env.S2_API_KEY = "unit";
   delete process.env.LLM_API_KEY;
@@ -35,7 +35,9 @@ test("BatchNorm retries 429, filters, ranks and caches", async (t) => {
   const body = await (await GET(req)).json();
   assert.equal(body.seed.id, "100");
   assert.equal(body.followups.length, 20);
-  assert.equal(body.followups[0].paper.id, "22");
+  // Influential citations first, then by citation count; method-only citations also count.
+  assert.equal(body.followups[0].paper.id, "23");
+  assert.ok(body.followups.every((c: { isInfluential: boolean }) => c.isInfluential));
   await GET(req);
   assert.equal(n, 5);
 });

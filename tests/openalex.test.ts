@@ -277,3 +277,105 @@ test("a card keeps grounded papers, drops invented numbers and survives one ungr
   // "review" needs a review in the evidence.
   assert.equal(row.limitationSource, "author");
 });
+
+test("with an S2 key, verified LLM successors are added with their citation sentences", async (t) => {
+  process.env.DIFFIN_CACHE = await mkdtemp(tmpdir() + "/diffin-");
+  process.env.S2_API_KEY = "unit";
+  process.env.LLM_API_KEY = "test";
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url.includes("openai.com")) {
+      const system = JSON.parse(String(init.body)).messages[0].content;
+      return system.includes("발전 경로 후보")
+        ? llm({
+            seed: { title: BN, year: 2015 },
+            successors: [
+              {
+                title: "Layer Normalization",
+                year: 2016,
+                hypothesis: "축 변경",
+              },
+            ],
+          })
+        : llm({
+            englishTerm: "batch normalization",
+            queries: ["batch normalization"],
+            seedCandidates: [{ title: BN, year: 2015 }],
+          });
+    }
+    const q = decodeURIComponent(url);
+    if (q.includes("/search?query=" + BN))
+      return Response.json({
+        data: [{ paperId: "bn", title: BN, year: 2015, citationCount: 50000 }],
+      });
+    if (q.includes("/search?query=Layer Normalization"))
+      return Response.json({
+        data: [
+          {
+            paperId: "ln",
+            title: "Layer Normalization",
+            year: 2016,
+            citationCount: 9000,
+          },
+        ],
+      });
+    if (q.includes("bn/citations")) return Response.json({ data: [] });
+    if (q.includes("ln/references"))
+      return Response.json({
+        data: [
+          { citedPaper: { paperId: "x" } },
+          {
+            citedPaper: { paperId: "bn" },
+            contexts: [
+              "Unlike batch normalization, we normalize over the layer.",
+            ],
+            intents: ["methodology"],
+            isInfluential: true,
+          },
+        ],
+      });
+    return Response.json({ data: [], results: [], notes: [] });
+  });
+  const result = await lineage("BatchNorm");
+  assert.equal(result?.provider, "s2");
+  const ln = result!.followups[0];
+  assert.equal(ln.paper.title, "Layer Normalization");
+  assert.equal(ln.cites, true);
+  assert.equal(ln.contexts.length, 1);
+  assert.equal(ln.hypothesis, "축 변경");
+});
+
+import { buildTimeline } from "@/lib/select";
+test("the timeline aims for five papers and marks weaker fills", () => {
+  const year = new Date().getFullYear();
+  const cs = [9, 7, 5, 3, 1, 0].map((age, i) => ({
+    paper: { ...seed, id: "p" + i, title: "p" + i, year: year - age },
+    contexts: [],
+    intents: [],
+    isInfluential: false,
+    proposedBy: "llm" as const,
+    hypothesis: "변화 " + i,
+  }));
+  const rs = cs.map((c, i) => ({
+    paperId: c.paper.id,
+    relation: i === 0 ? ("대체" as const) : ("단순 언급" as const),
+    changed: i === 0 ? "축 변경" : "",
+    reason: "",
+    evidence: [],
+    confidence: "medium" as const,
+  }));
+  const nodes = buildTimeline(
+    { ...seed, year: year - 11 },
+    cs,
+    rs,
+    null,
+    [],
+    {},
+    {},
+    "flow",
+  );
+  assert.equal(nodes.length, 5);
+  assert.equal(nodes.filter((n) => n.relaxed).length, 3);
+  assert.ok(
+    nodes.some((n) => n.changed === "변화 1" || n.changed === "변화 2"),
+  );
+});

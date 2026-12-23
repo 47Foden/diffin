@@ -129,7 +129,7 @@ test("timeline fills at most five slots per purpose, relaxes only when short", (
     {},
     "flow",
   );
-  assert.equal(small.length, 3);
+  assert.equal(small.length, 4);
   assert.ok(small.slice(1).every((n) => n.relaxed));
 });
 import { writeCard } from "@/lib/steps/card";
@@ -168,7 +168,11 @@ test("L4 validates complete summaries and rejects missing first layer references
   const card = await run();
   assert.deepEqual(card?.layer4[0].evidenceIds, ["E1"]);
   assert.deepEqual(card?.layer2?.quiz, generated.layer2.quiz);
+  // Without its own evidence the headline falls back to the papers' evidence…
   generated.layer1.evidenceIds = ["fake"];
+  assert.deepEqual((await run())?.layer1.evidenceIds, ["E1"]);
+  // …and a card with no grounded part at all is rejected.
+  row.evidenceIds = ["fake"];
   assert.equal(await run(), null);
 });
 import { POST as chat } from "@/app/api/chat/route";
