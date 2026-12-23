@@ -42,7 +42,7 @@ export default function SignalBadges({ signals }: { signals: Signals }) {
     </div>
   );
 }
-export function SelectionGuide() {
+export function SelectionGuide({ curated }: { curated?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <footer className="sub mt-5 flex flex-wrap justify-between gap-3">
@@ -52,12 +52,20 @@ export function SelectionGuide() {
       >
         이 자료는 어떻게 골랐나요?
       </button>
-      <span>Data from Semantic Scholar</span>
+      <span>
+        {curated ? "데모 출처 · arXiv" : "Data from Semantic Scholar"}
+      </span>
       <dialog
         ref={ref}
         className="panel m-auto max-w-[min(440px,90vw)] space-y-4 leading-6 text-ink backdrop:bg-ink/20"
       >
         <h2 className="text-lg font-bold">연구 선정 기준</h2>
+        {curated && (
+          <p>
+            이 데모는 초록에서 드러나는 변화에 따라 직접 배치했습니다. 아래는
+            실시간 검색의 선정 기준입니다.
+          </p>
+        )}
         <p>
           원조 논문에서 출발해, 그 방법을 대체하거나 확장했다는 인용 근거가 있는
           후속 연구를 살펴봅니다.

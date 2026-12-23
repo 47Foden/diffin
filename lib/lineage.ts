@@ -16,7 +16,10 @@ export async function lineage(
     concept +
     (learnedContext ? "-" + hash(learnedContext) : "");
   const hit = await get<Lineage>(key);
-  if (hit) return hit;
+  if (hit) {
+    progress?.(1);
+    return hit;
+  }
   const source = await resolveSeed(concept, learnedContext);
   if (!source) return null;
   progress?.(1);

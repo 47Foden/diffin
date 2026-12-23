@@ -108,6 +108,9 @@ export default function CardView({ query }: { query: Input }) {
       {card.saved && (
         <p className="mb-4 rounded-panel bg-accent/5 px-4 py-3 text-sm font-semibold text-accent">
           저장된 데모 결과
+          {card.curated
+            ? " · arXiv 초록을 바탕으로 직접 정리한 흐름입니다. 역할은 해설용이며 인용·채택 신호는 미확인 상태입니다."
+            : ""}
         </p>
       )}
       <ChangeCard card={card}>

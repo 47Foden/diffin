@@ -55,6 +55,7 @@ export async function generate(q: Input, progress?: (n: number) => void) {
     progress,
   );
   if (!data) throw new Error("seed");
+  if (data.timeline.length < 4) throw new Error("evidence");
   progress?.(3);
   const result = await writeCard(
     q.concept,

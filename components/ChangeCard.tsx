@@ -151,7 +151,7 @@ export default function ChangeCard({
           ))}
         </Layer>
       </article>
-      <SelectionGuide />
+      <SelectionGuide curated={card.curated} />
       {children}
     </EvidencePanel>
   );

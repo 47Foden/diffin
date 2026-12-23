@@ -32,11 +32,11 @@ export async function optional<T>(
   fallback: T,
 ): Promise<T> {
   try {
-    const k = "aux-" + hash(key),
-      hit = await get<T>(k);
-    if (hit !== null) return hit;
+    const k = "aux2-" + hash(key),
+      hit = await get<{ value: T }>(k);
+    if (hit !== null && "value" in hit) return hit.value;
     const value = await load();
-    if (value != null) await set(k, value);
+    await set(k, { value });
     return value;
   } catch (e) {
     console.warn(key.split(":")[0], String(e));

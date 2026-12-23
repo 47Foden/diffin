@@ -47,6 +47,7 @@ export type Evidence = {
 };
 export type Purpose = "flow" | "latest";
 export type Card = {
+  curated?: boolean;
   concept: string;
   purpose: Purpose;
   timeline: TimelineNode[];

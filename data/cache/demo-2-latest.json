@@ -1,0 +1,255 @@
+{
+  "concept": "Post-Training Quantization",
+  "purpose": "latest",
+  "timeline": [
+    {
+      "paperId": "1806.08342",
+      "role": "원조",
+      "year": 2018,
+      "title": "Quantizing deep convolutional networks for efficient inference: A whitepaper",
+      "changed": "학습을 마친 CNN의 가중치와 활성값을 8비트로 바꿨다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    },
+    {
+      "paperId": "2004.10568",
+      "role": "전환점",
+      "year": 2020,
+      "title": "Up or Down? Adaptive Rounding for Post-Training Quantization",
+      "changed": "가중치의 반올림 방향을 데이터에 맞춰 정했다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    },
+    {
+      "paperId": "2210.17323",
+      "role": "표준",
+      "year": 2022,
+      "title": "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers",
+      "changed": "가중치 오차를 보정해 대규모 언어 모델로 확장했다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    },
+    {
+      "paperId": "2306.00978",
+      "role": "전환점",
+      "year": 2023,
+      "title": "AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration",
+      "changed": "활성값을 바탕으로 중요한 가중치를 보호했다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    },
+    {
+      "paperId": "2405.16406",
+      "role": "최전선",
+      "year": 2024,
+      "title": "SpinQuant: LLM quantization with learned rotations",
+      "changed": "이상값의 영향을 줄이는 회전 행렬을 학습했다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    },
+    {
+      "paperId": "2612.37417",
+      "role": "최전선",
+      "year": 2026,
+      "title": "Two-pass Trajectory Calibration for Post-training Quantization",
+      "changed": "오차 보정으로 변한 가중치에 맞춰 코드북을 다시 정했다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    }
+  ],
+  "layer4": [
+    {
+      "paperId": "1806.08342",
+      "role": "원조",
+      "summary": {
+        "background": "정수 연산으로 추론 비용을 낮추려 했다.",
+        "setup": "여러 CNN의 분류 정확도",
+        "baseline": "부동소수점 모델",
+        "results": "분류 정확도 차이는 2% 이내였고 가중치 용량은 4분의 1이 됐다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E1"
+      ]
+    },
+    {
+      "paperId": "2004.10568",
+      "role": "전환점",
+      "summary": {
+        "background": "가장 가까운 값으로 반올림하는 방식은 최적이 아닐 수 있다.",
+        "setup": "ResNet18·50, 4비트 가중치",
+        "baseline": "최근접 반올림",
+        "results": "미세조정 없이 정확도 손실을 1% 이내로 유지했다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E2"
+      ]
+    },
+    {
+      "paperId": "2210.17323",
+      "role": "표준",
+      "summary": {
+        "background": "대형 모델의 추론 비용이 크다.",
+        "setup": "1,750억 파라미터 모델, 3·4비트",
+        "baseline": "FP16",
+        "results": "A100에서 약 3.25배, A6000에서 약 4.5배의 속도 향상을 보고했다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E3"
+      ]
+    },
+    {
+      "paperId": "2306.00978",
+      "role": "전환점",
+      "summary": {
+        "background": "기기에서 큰 언어 모델을 실행하기 어렵다.",
+        "setup": "TinyChat의 데스크톱·모바일 GPU 실행",
+        "baseline": "Hugging Face FP16 구현",
+        "results": "커널 최적화를 포함한 TinyChat은 3배 넘는 속도 향상을 보였다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E4"
+      ]
+    },
+    {
+      "paperId": "2405.16406",
+      "role": "최전선",
+      "summary": {
+        "background": "회전 선택에 따라 정확도 차이가 크다.",
+        "setup": "LLaMA-3 8B",
+        "baseline": "QuaRot",
+        "results": "전체 정밀도 모델과의 성능 차이를 상대적으로 최대 45.1% 줄였다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E5"
+      ]
+    },
+    {
+      "paperId": "2612.37417",
+      "role": "최전선",
+      "summary": {
+        "background": "최초 가중치와 실제 반올림 시점의 값이 다르다.",
+        "setup": "공개 LLM 6개, 2비트, WikiText-2",
+        "baseline": "기존 GPTQ·LDLQ 기반 보정",
+        "results": "36쌍 모두에서 혼잡도가 낮아졌다. 평균 감소율은 GPTQ 15.5%, LDLQ 5.7%였다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E6"
+      ]
+    }
+  ],
+  "evidences": [
+    {
+      "id": "E1",
+      "type": "paper",
+      "paperId": "1806.08342",
+      "text": "We present an overview of techniques for quantizing convolutional neural networks for inference with integer weights and activations. Per-channel quantization of weights and per-layer quantization of activations to 8-bits of precision post-training produces classification accuracies within 2% of floating point networks for a wide variety of CNN architectures. Model sizes can be reduced by a factor of 4 by quantizing weights to 8-bits, even when 8-bit arithmetic is not supported. This can be achieved with simple, post training quantization of this http URL benchmark latencies of quantized networks on CPUs and DSPs and observe a speedup of 2x-3x for quantized implementations compared to floating point on CPUs. Speedups of up to 10x are observed on specialized processors with fixed point SIMD capabilities, like the Qualcomm QDSPs with HVX. Quantization-aware training can provide further improvements, reducing the gap to floating point to 1% at 8-bit precision. Quantization-aware training also allows for reducing the precision of weights to four bits with accuracy losses ranging from 2% to 10%, with higher accuracy drop for smaller this http URL introduce tools in TensorFlow and TensorFlowLite for quantizing convolutional networks and review best practices for quantization-aware training to obtain high accuracy with quantized weights and activations. We recommend that per-channel quantization of weights and per-layer quantization of activations be the preferred quantization scheme for hardware acceleration and kernel optimization. We also propose that future processors and hardware accelerators for optimized inference support precisions of 4, 8 and 16 bits.",
+      "url": "https://arxiv.org/abs/1806.08342"
+    },
+    {
+      "id": "E2",
+      "type": "paper",
+      "paperId": "2004.10568",
+      "text": "When quantizing neural networks, assigning each floating-point weight to its nearest fixed-point value is the predominant approach. We find that, perhaps surprisingly, this is not the best we can do. In this paper, we propose AdaRound, a better weight-rounding mechanism for post-training quantization that adapts to the data and the task loss. AdaRound is fast, does not require fine-tuning of the network, and only uses a small amount of unlabelled data. We start by theoretically analyzing the rounding problem for a pre-trained neural network. By approximating the task loss with a Taylor series expansion, the rounding task is posed as a quadratic unconstrained binary optimization problem. We simplify this to a layer-wise local loss and propose to optimize this loss with a soft relaxation. AdaRound not only outperforms rounding-to-nearest by a significant margin but also establishes a new state-of-the-art for post-training quantization on several networks and tasks. Without fine-tuning, we can quantize the weights of Resnet18 and Resnet50 to 4 bits while staying within an accuracy loss of 1%.",
+      "url": "https://arxiv.org/abs/2004.10568"
+    },
+    {
+      "id": "E3",
+      "type": "paper",
+      "paperId": "2210.17323",
+      "text": "Generative Pre-trained Transformer models, known as GPT or OPT, set themselves apart through breakthrough performance across complex language modelling tasks, but also by their extremely high computational and storage costs. Specifically, due to their massive size, even inference for large, highly-accurate GPT models may require multiple performant GPUs, which limits the usability of such models. While there is emerging work on relieving this pressure via model compression, the applicability and performance of existing compression techniques is limited by the scale and complexity of GPT models. In this paper, we address this challenge, and propose GPTQ, a new one-shot weight quantization method based on approximate second-order information, that is both highly-accurate and highly-efficient. Specifically, GPTQ can quantize GPT models with 175 billion parameters in approximately four GPU hours, reducing the bitwidth down to 3 or 4 bits per weight, with negligible accuracy degradation relative to the uncompressed baseline. Our method more than doubles the compression gains relative to previously-proposed one-shot quantization methods, preserving accuracy, allowing us for the first time to execute an 175 billion-parameter model inside a single GPU for generative inference. Moreover, we also show that our method can still provide reasonable accuracy in the extreme quantization regime, in which weights are quantized to 2-bit or even ternary quantization levels. We show experimentally that these improvements can be leveraged for end-to-end inference speedups over FP16, of around 3.25x when using high-end GPUs (NVIDIA A100) and 4.5x when using more cost-effective ones (NVIDIA A6000). The implementation is available at this https URL.",
+      "url": "https://arxiv.org/abs/2210.17323"
+    },
+    {
+      "id": "E4",
+      "type": "paper",
+      "paperId": "2306.00978",
+      "text": "Large language models (LLMs) have transformed numerous AI applications. On-device LLM is becoming increasingly important: running LLMs locally on edge devices can reduce the cloud computing cost and protect users' privacy. However, the astronomical model size and the limited hardware resource pose significant deployment challenges. We propose Activation-aware Weight Quantization (AWQ), a hardware-friendly approach for LLM low-bit weight-only quantization. AWQ finds that not all weights in an LLM are equally important. Protecting only 1% salient weights can greatly reduce quantization error. To identify salient weight channels, we should refer to the activation distribution, not weights. To avoid the hardware-inefficient mix-precision quantization, we mathematically derive that scaling up the salient channels can reduce the quantization error. AWQ employs an equivalent transformation to scale the salient weight channels to protect them. The scale is determined by collecting the activation statistics offline. AWQ does not rely on any backpropagation or reconstruction, so it generalizes to different domains and modalities without overfitting the calibration set. AWQ outperforms existing work on various language modeling and domain-specific benchmarks (coding and math). Thanks to better generalization, it achieves excellent quantization performance for instruction-tuned LMs and, for the first time, multi-modal LMs. Alongside AWQ, we implement TinyChat, an efficient and flexible inference framework tailored for 4-bit on-device LLM/VLMs. With kernel fusion and platform-aware weight packing, TinyChat offers more than 3x speedup over the Huggingface FP16 implementation on both desktop and mobile GPUs. It also democratizes the deployment of the 70B Llama-2 model on mobile GPUs.",
+      "url": "https://arxiv.org/abs/2306.00978"
+    },
+    {
+      "id": "E5",
+      "type": "paper",
+      "paperId": "2405.16406",
+      "text": "Post-training quantization (PTQ) techniques applied to weights, activations, and the KV cache greatly reduce memory usage, latency, and power consumption of Large Language Models (LLMs), but may lead to large quantization errors when outliers are present. Rotating activation or weight matrices helps remove outliers and benefits quantization. In this work, we identify a collection of applicable rotation parameterizations that lead to identical outputs in full-precision Transformer architectures while enhancing quantization accuracy. In addition, we find that some random rotations lead to much better quantization than others, with an up to 13 points difference in downstream zero-shot reasoning performance. As a result, we propose SpinQuant, a novel approach that incorporates learned rotation matrices for optimal quantized network accuracy. With 4-bit quantization of weight, activation, and KV-cache, SpinQuant narrows the accuracy gap on zero-shot reasoning tasks with full precision to merely 2.9 points on the LLaMA-2 7B model, surpassing LLM-QAT by 19.1 points and SmoothQuant by 25.0 points. Furthermore, SpinQuant also outperforms concurrent work QuaRot, which applies random rotations to remove outliers. In particular, for LLaMA-3 8B models that are hard to quantize, SpinQuant reduces the gap to full precision by up to 45.1% relative to QuaRot. Code is available at this https URL.",
+      "url": "https://arxiv.org/abs/2405.16406"
+    },
+    {
+      "id": "E6",
+      "type": "paper",
+      "paperId": "2612.37417",
+      "text": "In post-training quantization (PTQ), learned per-row codebooks are typically fitted once on the weights where an error compensation engine such as GPTQ or LDLQ starts from. The engine, however, does not round those weights: after each column is rounded, the remaining columns are updated to compensate for its rounding error. By the time a later column is rounded, its values have therefore already been shifted by the compensation from every column rounded before it. We call this sequence of shifted values the layer's trajectory. We propose 2-Pass Trajectory Calibration (2PTC), a drop-in correction for the mismatch between the static weights a codebook is fit on and the shifted trajectory the engine actually rounds: run the engine once to record the trajectory, refit the codebook on it, and rerun the same engine on the same starting weights with the refitted grid. 2PTC stores a single codebook of the same memory size and leaves inference unchanged; it only costs one additional offline pass. A per-layer decision rule keeps the refitted codebook only if it lowers the layer's output error. Across six open LLMs and two compensation engines, on top of QEP inter-layer correction, per-channel 2PTC lowers perplexity at every bit-width with GPTQ and at 2 and 3 bits with LDLQ. The gains are largest at 2 bits: WikiText-2 perplexity decreases in 36 of 36 paired runs, by 15.5% on average with GPTQ and 5.7% with LDLQ, and average zero-shot accuracy improves by up to 9.4 points. The code is available at this https URL.",
+      "url": "https://arxiv.org/abs/2612.37417"
+    }
+  ],
+  "layer1": {
+    "text": "오차 보정 중 달라지는 가중치까지 추적합니다.",
+    "evidenceIds": [
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6"
+    ]
+  },
+  "layer2": {
+    "problem": "GPTQ에서 한 열을 반올림하면 남은 가중치가 달라집니다. 처음 고른 양자화 값이 이후 가중치에 맞지 않을 수 있습니다.",
+    "solution": "2PTC는 보정 중 바뀐 값을 추적해 코드북을 다시 맞추고 출력 오차가 줄어든 층에서만 채택합니다.",
+    "terms": [
+      {
+        "term": "코드북",
+        "desc": "가중치를 양자화할 때 선택할 수 있는 값의 집합입니다."
+      }
+    ],
+    "quiz": {
+      "question": "2PTC는 모든 층의 코드북을 반드시 교체한다.",
+      "answer": false,
+      "explain": "층의 출력 오차가 줄어들 때만 교체합니다."
+    },
+    "evidenceIds": [
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6"
+    ]
+  },
+  "curated": true
+}

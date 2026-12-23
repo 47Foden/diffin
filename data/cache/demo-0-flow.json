@@ -1,0 +1,181 @@
+{
+  "concept": "BatchNorm",
+  "purpose": "flow",
+  "timeline": [
+    {
+      "paperId": "1502.03167",
+      "role": "원조",
+      "year": 2015,
+      "title": "Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift",
+      "changed": "미니배치 통계로 층 입력을 정규화했다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    },
+    {
+      "paperId": "1607.06450",
+      "role": "전환점",
+      "year": 2016,
+      "title": "Layer Normalization",
+      "changed": "배치 대신 한 샘플의 층 안에서 통계를 계산했다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    },
+    {
+      "paperId": "1803.08494",
+      "role": "표준",
+      "year": 2018,
+      "title": "Group Normalization",
+      "changed": "채널을 그룹으로 나눠 작은 배치에서도 안정성을 높였다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    },
+    {
+      "paperId": "2102.06171",
+      "role": "전환점",
+      "year": 2021,
+      "title": "High-Performance Large-Scale Image Recognition Without Normalization",
+      "changed": "정규화 층 없이 기울기 크기를 조절했다.",
+      "signals": {
+        "relation": false,
+        "verified": false,
+        "adopted": false,
+        "suitable": false
+      }
+    }
+  ],
+  "layer4": [
+    {
+      "paperId": "1502.03167",
+      "role": "원조",
+      "summary": {
+        "background": "깊은 네트워크의 학습을 빠르게 하려 했다.",
+        "setup": "이미지 분류 모델",
+        "baseline": "기존 모델",
+        "results": "같은 정확도에 도달하는 학습 단계가 14분의 1로 줄었다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E1"
+      ]
+    },
+    {
+      "paperId": "1607.06450",
+      "role": "전환점",
+      "summary": {
+        "background": "순환 신경망에는 배치 통계를 적용하기 어렵다.",
+        "setup": "순환 신경망의 각 시점",
+        "baseline": "BatchNorm",
+        "results": "은닉 상태가 안정되고 학습 시간이 줄었다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E2"
+      ]
+    },
+    {
+      "paperId": "1803.08494",
+      "role": "표준",
+      "summary": {
+        "background": "작은 배치에서는 평균과 분산 추정이 부정확하다.",
+        "setup": "ImageNet, ResNet-50, 배치 크기 2",
+        "baseline": "BatchNorm",
+        "results": "오류가 10.6% 낮았다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E3"
+      ]
+    },
+    {
+      "paperId": "2102.06171",
+      "role": "전환점",
+      "summary": {
+        "background": "배치에 의존하지 않는 모델도 학습이 불안정할 수 있다.",
+        "setup": "ImageNet 이미지 분류",
+        "baseline": "EfficientNet-B7",
+        "results": "비슷한 검증 정확도에서 학습 속도가 최대 8.7배 빨랐다.",
+        "limitations": "정보 없음"
+      },
+      "limitationSource": null,
+      "evidenceIds": [
+        "E4"
+      ]
+    }
+  ],
+  "evidences": [
+    {
+      "id": "E1",
+      "type": "paper",
+      "paperId": "1502.03167",
+      "text": "Training Deep Neural Networks is complicated by the fact that the distribution of each layer's inputs changes during training, as the parameters of the previous layers change. This slows down the training by requiring lower learning rates and careful parameter initialization, and makes it notoriously hard to train models with saturating nonlinearities. We refer to this phenomenon as internal covariate shift, and address the problem by normalizing layer inputs. Our method draws its strength from making normalization a part of the model architecture and performing the normalization for each training mini-batch. Batch Normalization allows us to use much higher learning rates and be less careful about initialization. It also acts as a regularizer, in some cases eliminating the need for Dropout. Applied to a state-of-the-art image classification model, Batch Normalization achieves the same accuracy with 14 times fewer training steps, and beats the original model by a significant margin. Using an ensemble of batch-normalized networks, we improve upon the best published result on ImageNet classification: reaching 4.9% top-5 validation error (and 4.8% test error), exceeding the accuracy of human raters.",
+      "url": "https://arxiv.org/abs/1502.03167"
+    },
+    {
+      "id": "E2",
+      "type": "paper",
+      "paperId": "1607.06450",
+      "text": "Training state-of-the-art, deep neural networks is computationally expensive. One way to reduce the training time is to normalize the activities of the neurons. A recently introduced technique called batch normalization uses the distribution of the summed input to a neuron over a mini-batch of training cases to compute a mean and variance which are then used to normalize the summed input to that neuron on each training case. This significantly reduces the training time in feed-forward neural networks. However, the effect of batch normalization is dependent on the mini-batch size and it is not obvious how to apply it to recurrent neural networks. In this paper, we transpose batch normalization into layer normalization by computing the mean and variance used for normalization from all of the summed inputs to the neurons in a layer on a single training case. Like batch normalization, we also give each neuron its own adaptive bias and gain which are applied after the normalization but before the non-linearity. Unlike batch normalization, layer normalization performs exactly the same computation at training and test times. It is also straightforward to apply to recurrent neural networks by computing the normalization statistics separately at each time step. Layer normalization is very effective at stabilizing the hidden state dynamics in recurrent networks. Empirically, we show that layer normalization can substantially reduce the training time compared with previously published techniques.",
+      "url": "https://arxiv.org/abs/1607.06450"
+    },
+    {
+      "id": "E3",
+      "type": "paper",
+      "paperId": "1803.08494",
+      "text": "Batch Normalization (BN) is a milestone technique in the development of deep learning, enabling various networks to train. However, normalizing along the batch dimension introduces problems --- BN's error increases rapidly when the batch size becomes smaller, caused by inaccurate batch statistics estimation. This limits BN's usage for training larger models and transferring features to computer vision tasks including detection, segmentation, and video, which require small batches constrained by memory consumption. In this paper, we present Group Normalization (GN) as a simple alternative to BN. GN divides the channels into groups and computes within each group the mean and variance for normalization. GN's computation is independent of batch sizes, and its accuracy is stable in a wide range of batch sizes. On ResNet-50 trained in ImageNet, GN has 10.6% lower error than its BN counterpart when using a batch size of 2; when using typical batch sizes, GN is comparably good with BN and outperforms other normalization variants. Moreover, GN can be naturally transferred from pre-training to fine-tuning. GN can outperform its BN-based counterparts for object detection and segmentation in COCO, and for video classification in Kinetics, showing that GN can effectively replace the powerful BN in a variety of tasks. GN can be easily implemented by a few lines of code in modern libraries.",
+      "url": "https://arxiv.org/abs/1803.08494"
+    },
+    {
+      "id": "E4",
+      "type": "paper",
+      "paperId": "2102.06171",
+      "text": "Batch normalization is a key component of most image classification models, but it has many undesirable properties stemming from its dependence on the batch size and interactions between examples. Although recent work has succeeded in training deep ResNets without normalization layers, these models do not match the test accuracies of the best batch-normalized networks, and are often unstable for large learning rates or strong data augmentations. In this work, we develop an adaptive gradient clipping technique which overcomes these instabilities, and design a significantly improved class of Normalizer-Free ResNets. Our smaller models match the test accuracy of an EfficientNet-B7 on ImageNet while being up to 8.7x faster to train, and our largest models attain a new state-of-the-art top-1 accuracy of 86.5%. In addition, Normalizer-Free models attain significantly better performance than their batch-normalized counterparts when finetuning on ImageNet after large-scale pre-training on a dataset of 300 million labeled images, with our best models obtaining an accuracy of 89.2%. Our code is available at this https URL deepmind-research/tree/master/nfnets",
+      "url": "https://arxiv.org/abs/2102.06171"
+    }
+  ],
+  "layer1": {
+    "text": "배치 통계 의존을 줄이고 정규화 층 자체도 다시 검토합니다.",
+    "evidenceIds": [
+      "E1",
+      "E2",
+      "E3",
+      "E4"
+    ]
+  },
+  "layer2": {
+    "problem": "작은 배치에서는 통계 추정이 흔들려 BatchNorm의 오류가 커질 수 있습니다.",
+    "solution": "LayerNorm은 한 샘플의 층 안에서, GroupNorm은 채널 그룹 안에서 통계를 구합니다.",
+    "terms": [
+      {
+        "term": "GroupNorm",
+        "desc": "채널을 그룹으로 나눠 그룹 안에서 평균과 분산을 구하는 방법입니다."
+      }
+    ],
+    "quiz": {
+      "question": "GroupNorm의 통계는 배치 크기에 따라 정해진다.",
+      "answer": false,
+      "explain": "각 샘플의 채널 그룹 안에서 계산하므로 배치 크기에 의존하지 않습니다."
+    },
+    "evidenceIds": [
+      "E1",
+      "E2",
+      "E3",
+      "E4"
+    ]
+  },
+  "curated": true
+}

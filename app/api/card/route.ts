@@ -7,6 +7,10 @@ export async function POST(req: Request) {
   async function run(progress?: (stage: number) => void) {
     const start = Date.now();
     try {
+      if (!process.env.LLM_API_KEY && !q.data!.demo) {
+        const demo = await snapshot(q.data!);
+        if (demo) return { status: 200, data: { ...demo, saved: true } };
+      }
       const data = await generate(q.data!, (stage) => {
         console.info(
           "card",
