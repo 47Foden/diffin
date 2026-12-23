@@ -1,3 +1,4 @@
+import { lecturePages } from "./lecture";
 import { z } from "zod";
 import { get, set, hash } from "./cache";
 import type { Card } from "@/types";
@@ -38,13 +39,21 @@ export async function generate(q: Input, progress?: (n: number) => void) {
   const hit = await get<Card>(key);
   if (hit) return hit;
   progress?.(0);
-  const data = await research(q.concept, q.purpose, q.learnedContext, progress);
+  const pages = q.lectureId
+    ? await lecturePages(q.lectureId, q.concept)
+    : q.lectureEvidence;
+  const data = await research(
+    q.concept,
+    q.purpose,
+    q.learnedContext || pages?.[0]?.text.slice(0, 500),
+    progress,
+  );
   if (!data) throw new Error("seed");
   progress?.(3);
   const result = await writeCard(
     q.concept,
     data.timeline,
-    evidenceFor(data, q.lectureEvidence),
+    evidenceFor(data, pages),
     q.purpose,
   );
   if (!result) throw new Error("evidence");

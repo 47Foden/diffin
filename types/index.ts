@@ -70,3 +70,10 @@ export type Card = {
     evidenceIds: string[];
   }[];
 };
+export type Concept = {
+  concept: string;
+  englishTerm: string;
+  summary: string;
+  pages: number[];
+  activity?: "high" | "normal" | "unknown";
+};
