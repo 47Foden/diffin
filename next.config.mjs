@@ -1,4 +1,5 @@
 export default {
+  distDir: "dist",
   devIndicators: false,
   outputFileTracingIncludes: {
     "/api/card": ["./data/cache/demo-*.json"],

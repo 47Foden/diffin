@@ -69,6 +69,6 @@ DIFFIN_CACHE="$(mktemp -d)" npm run prewarm
 
 ## 배포 및 데이터 관리
 
-Vercel 프로젝트의 Framework Preset을 **Next.js**로 두고 이전 dist 출력 경로와 빌드 명령 재정의를 해제하세요. 환경변수 변경 후 재배포하세요. Vercel Functions의 요청 크기 제한(약 4.5MB)은 앱의 20MB 제한보다 작습니다. 전체 20MB 지원과 강의·카드·채팅 간 안정적인 캐시 공유에는 영구 볼륨을 연결한 단일 Node.js 서버를 권장합니다. Vercel의 임시 디스크는 인스턴스 간 공유와 영속성이 보장되지 않습니다. 기본 데모 파일은 빌드에 포함됩니다.
+Vercel의 Framework Preset은 **Next.js**, 루트는 저장소 최상위, 빌드 명령은 `npm run build`입니다. `next.config.mjs`의 `distDir`과 `vercel.json`의 `outputDirectory`가 모두 `dist`로 설정돼 있습니다. 화면에 `dist`가 잠겨 있어도 그대로 두세요. 이 폴더는 Next.js 서버 빌드 전용이며 다른 파일을 보관하면 빌드 중 삭제될 수 있습니다. 환경변수 변경 후 재배포하세요. Vercel Functions의 요청 크기 제한(약 4.5MB)은 앱의 20MB 제한보다 작습니다. 전체 20MB 지원과 강의·카드·채팅 간 안정적인 캐시 공유에는 영구 볼륨을 연결한 단일 Node.js 서버를 권장합니다. Vercel의 임시 디스크는 인스턴스 간 공유와 영속성이 보장되지 않습니다. 기본 데모 파일은 빌드에 포함됩니다.
 
 강의 텍스트와 생성 결과는 서버 파일에 저장됩니다. 검색어는 논문 검색 서비스로, 관련 강의 텍스트·질문·대화는 모델 제공자에게 전송됩니다. 사용 권한이 있는 공개 가능 자료만 사용하세요. 공개 서비스 운영 전 인증, 요청 한도, 데이터 삭제 정책을 설정하세요. 브라우저에는 펼친 깊이(localStorage)와 탭별 대화(sessionStorage)를 저장합니다.
