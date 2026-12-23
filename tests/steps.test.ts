@@ -131,3 +131,42 @@ test("timeline reserves unique roles, relaxes only when short", () => {
   assert.equal(small.length, 4);
   assert.ok(small.at(-1)?.relaxed);
 });
+import { writeCard } from "@/lib/steps/card";
+test("L4 validates complete summaries and rejects missing first layer references", async (t) => {
+  process.env.LLM_API_KEY = "test";
+  const evidenceIds = ["E1", "fake"];
+  const row = {
+    paperId: "s",
+    role: "원조" as const,
+    summary: {
+      background: "정보 없음",
+      setup: "정보 없음",
+      baseline: "정보 없음",
+      results: "정보 없음",
+      limitations: "정보 없음",
+    },
+    limitationSource: null,
+    evidenceIds,
+  };
+  const generated = {
+    layer1: { text: "변화", evidenceIds },
+    layer2: {
+      problem: "문제",
+      solution: "해법",
+      terms: [],
+      quiz: { question: "문제", answer: true, explain: "해설" },
+      evidenceIds,
+    },
+    layer4: [row],
+  };
+  t.mock.method(globalThis, "fetch", async () => llm(generated));
+  const run = () =>
+    writeCard("A", buildTimeline(seed, [], [], null, [], {}, {}, "flow"), [
+      { id: "E1", type: "paper", paperId: "s", text: "text", url: "" },
+    ]);
+  const card = await run();
+  assert.deepEqual(card?.layer4[0].evidenceIds, ["E1"]);
+  assert.deepEqual(card?.layer2.quiz, generated.layer2.quiz);
+  generated.layer1.evidenceIds = ["fake"];
+  assert.equal(await run(), null);
+});
