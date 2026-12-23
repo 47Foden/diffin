@@ -24,13 +24,27 @@ export async function POST(req: Request) {
       });
       return { status: 200, data };
     } catch (e) {
-      const status =
+      const reason =
         e instanceof Upstream
-          ? e.status
+          ? e.status === 429
+            ? "rate-limited"
+            : "upstream"
           : e instanceof Error && e.message === "seed"
+            ? "no-seed"
+            : e instanceof Insufficient
+              ? e.discovery.reason || "no-followups"
+              : "card-failed";
+      const status =
+        reason === "rate-limited"
+          ? 429
+          : reason === "no-seed"
             ? 404
-            : 422;
-      console.warn("card", status, Date.now() - start, "ms");
+            : reason === "card-failed"
+              ? 500
+              : e instanceof Upstream
+                ? e.status
+                : 422;
+      console.warn("card", reason, status, Date.now() - start, "ms");
       const old = await get<Card>(keyFor(q.data!));
       if (old) return { status: 200, data: { ...old, stale: true } };
       const demo = await snapshot(q.data!);
@@ -39,6 +53,9 @@ export async function POST(req: Request) {
         : {
             status,
             data: {
+              reason,
+              provider:
+                e instanceof Insufficient ? e.discovery.provider : undefined,
               discovery: e instanceof Insufficient ? e.discovery : undefined,
               error:
                 status === 404 ? "seed" : status === 429 ? "rate" : "evidence",

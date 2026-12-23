@@ -12,12 +12,25 @@ const steps = [
   "관계 분석 중",
   "카드 작성 중",
 ];
-function message(code: number) {
+const messages: Record<string, string> = {
+  "rate-limited": "논문 데이터 요청이 많아요. 잠시 후 다시 시도해 주세요",
+  "no-seed":
+    "이 개념의 원조 논문을 찾지 못했어요. 영어 이름으로 다시 입력해 보세요",
+  "no-followups":
+    "발전 경로를 확인할 후속 연구를 찾지 못했어요. 아래 검색 결과를 참고해 주세요",
+  "card-failed": "카드를 정리하는 중 문제가 생겼어요. 다시 시도해 주세요",
+  model: "논문은 찾았지만 카드 작성에는 서버의 LLM_API_KEY 설정이 필요합니다.",
+  upstream: "논문 검색 서비스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요",
+};
+function message(code: number, reason?: string) {
+  if (reason && messages[reason]) return messages[reason];
   return code === 429
-    ? "논문 데이터 요청이 많아요. 잠시 후 다시 시도해 주세요"
+    ? messages["rate-limited"]
     : code === 404
-      ? "이 개념의 원조 논문을 찾지 못했어요. 영어 이름으로 다시 입력해 보세요"
-      : "근거가 충분한 자료를 찾지 못했어요";
+      ? messages["no-seed"]
+      : code >= 500
+        ? messages["card-failed"]
+        : messages["no-followups"];
 }
 export default function CardView({ query }: { query: Input }) {
   const [partial, show] = useState<Discovery>();
@@ -42,7 +55,11 @@ export default function CardView({ query }: { query: Input }) {
         body: JSON.stringify(query),
         signal: a.signal,
       });
-      if (!r.ok) return fail(message(r.status));
+      if (!r.ok) {
+        const body = await r.json().catch(() => null);
+        show(body?.discovery);
+        return fail(message(r.status, body?.reason));
+      }
       if (r.headers.get("content-type")?.includes("application/json"))
         return set(await r.json());
       const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
@@ -63,11 +80,7 @@ export default function CardView({ query }: { query: Input }) {
           else {
             if (event.status === 200) return set(event.data);
             show(event.data?.discovery);
-            return fail(
-              event.data?.discovery?.reason === "model"
-                ? "논문은 찾았지만 카드 작성에는 서버의 LLM_API_KEY 설정이 필요합니다."
-                : message(event.status),
-            );
+            return fail(message(event.status, event.data?.reason));
           }
         }
       }

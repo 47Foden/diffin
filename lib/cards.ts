@@ -5,6 +5,7 @@ import { get, set, hash } from "./cache";
 import type { Card, Discovery } from "@/types";
 import { research } from "./pipeline";
 import { evidenceFor, writeCard } from "./steps/card";
+import { describeRelated, reason as why } from "./steps/related";
 export const input = z.object({
   demo: z.boolean().optional(),
   concept: z.string().trim().min(1).max(180),
@@ -26,7 +27,7 @@ export const input = z.object({
 });
 export type Input = z.infer<typeof input>;
 export const keyFor = (q: Input) =>
-  "card-" +
+  "card-v2-" +
   hash(
     JSON.stringify([
       q.concept.trim().toLowerCase(),
@@ -36,6 +37,7 @@ export const keyFor = (q: Input) =>
       q.lectureId ? null : q.lectureEvidence,
     ]),
   );
+/** reason: "no-followups" (lineage too thin), "card-failed" (writing failed) or "model" (no LLM key). */
 export class Insufficient extends Error {
   constructor(public discovery: Discovery) {
     super("evidence");
@@ -62,21 +64,26 @@ export async function generate(q: Input, progress?: (n: number) => void) {
   );
   if (!data) throw new Error("seed");
   const used = new Set(data.timeline.map((n) => n.paperId));
-  const related = data.open?.related || data.followups.map((c) => c.paper);
+  const related = (
+    data.open?.related || data.followups.map((c) => c.paper)
+  ).map((p) => ({ ...p, why: why(p, data.provider, data.followups) }));
   const discovery: Discovery = {
     provider: data.provider,
     seed: data.seed,
     seedSource: data.seedSource,
-    related: related
-      .filter((p) => !used.has(p.id))
-      .sort((a, b) => b.year - a.year)
-      .slice(0, 6),
+    related: await describeRelated(
+      related
+        .filter((p) => !used.has(p.id))
+        .sort((a, b) => b.year - a.year)
+        .slice(0, 10),
+    ),
   };
-  if (data.timeline.length < 4 || !process.env.LLM_API_KEY)
+  // The origin plus at least two follow-ups make a lineage.
+  if (data.timeline.length < 3 || !process.env.LLM_API_KEY)
     throw new Insufficient({
       ...discovery,
-      related: related.slice(0, 10),
-      reason: !process.env.LLM_API_KEY ? "model" : "signals",
+      related: await describeRelated(related.slice(0, 10)),
+      reason: !process.env.LLM_API_KEY ? "model" : "no-followups",
     });
   progress?.(3);
   const result = await writeCard(
@@ -85,12 +92,7 @@ export async function generate(q: Input, progress?: (n: number) => void) {
     evidenceFor(data, pages),
     q.purpose,
   );
-  if (!result)
-    throw new Insufficient({
-      ...discovery,
-      related: related.slice(0, 10),
-      reason: "generation",
-    });
+  if (!result) throw new Insufficient({ ...discovery, reason: "card-failed" });
   result.discovery = discovery;
   await set(key, result);
   return result;
