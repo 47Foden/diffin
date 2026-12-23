@@ -170,3 +170,38 @@ test("L4 validates complete summaries and rejects missing first layer references
   generated.layer1.evidenceIds = ["fake"];
   assert.equal(await run(), null);
 });
+import { POST as chat } from "@/app/api/chat/route";
+import { set } from "@/lib/cache";
+import { keyFor } from "@/lib/cards";
+test("chat only sends six latest entries and excludes outside claims", async (t) => {
+  process.env.DIFFIN_CACHE = await mkdtemp(tmpdir() + "/diffin-");
+  process.env.LLM_API_KEY = "test";
+  const q = { concept: "A", purpose: "flow" as const };
+  await set(keyFor(q), { ...q, evidences: [{ id: "E1" }] });
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.match(url, /openai/);
+    assert.equal(
+      JSON.parse(JSON.parse(String(init.body)).messages[1].content).history
+        .length,
+      6,
+    );
+    return llm({
+      inScope: false,
+      sentences: [{ text: "unsupported", evidenceIds: ["E2"] }],
+    });
+  });
+  const r = await chat(
+    new Request("http://localhost/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        ...q,
+        question: "weather?",
+        history: Array(8).fill({ role: "user", content: "a" }),
+      }),
+    }),
+  );
+  assert.equal(
+    (await r.text()).trim(),
+    "이 카드의 자료 범위를 벗어난 질문이에요",
+  );
+});
