@@ -91,6 +91,8 @@ export type PaperDigest = {
   limitationSource: "review" | "author" | null;
   tldrEn?: string;
   oneLineKo?: string;
+  /** Research flow: background → method steps → conclusion. */
+  flow?: { background: string; steps: string[]; conclusion: string };
   beforeAfter?: { before: string; after: string; changedPart: string };
   keyNumbers?: KeyNumber[];
   setup?: { datasets: string[]; models: string[]; comparedWith: string[] };

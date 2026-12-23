@@ -39,6 +39,14 @@ const output = z.object({
       role: z.enum(["원조", "전환점", "표준", "최전선"]),
       tldrEn: short.default(""),
       oneLineKo: short.default(""),
+      flow: z
+        .object({
+          background: short,
+          steps: z.array(short).max(5).default([]),
+          conclusion: short,
+        })
+        .nullable()
+        .optional(),
       beforeAfter: z
         .object({ before: short, after: short, changedPart: short })
         .nullable()
@@ -137,6 +145,7 @@ export async function writeCard(
     "layer1.text: 강의 개념이 지금 어떻게 바뀌었는지 한 문장(40자 이내). " +
     "layer2: problem·solution 각 2문장 이내, terms 최대 3개(설명 한 문장, 강의 근거에 나온 용어면 lecturePage), O/X quiz와 해설 한 문장. 근거가 없으면 layer2는 null. " +
     "layer4: timeline의 각 논문마다 하나씩. tldrEn은 논문 핵심을 영어 한 문장(25단어 이내, 초록 표현을 살림). oneLineKo는 원조 대비 바뀐 점 한국어 한 문장(40자 이내, 원조 논문이면 이 논문이 제안한 것). " +
+    "flow는 연구 흐름 {background: 연구 배경·풀려는 문제 1~2문장, steps: 방법·실험 과정 2~4단계(각 25자 이내), conclusion: 결과·결론 1~2문장}. " +
     "beforeAfter는 {before: 기존 방식, after: 이 논문 방식, changedPart: 바뀐 핵심 요소 2~4단어} 각 30자 이내, 원조 논문은 before에 그 이전 방식. " +
     "keyNumbers는 최대 3개 {metric, baseline, value, unit, higherIsBetter, evidenceId}: evidences 원문에 실제로 적힌 숫자만 쓰고 계산하거나 추정하지 마라. 숫자가 없으면 빈 배열. " +
     "setup은 {datasets, models, comparedWith} 각 최대 3개, 원문에 나온 이름만. limitations는 최대 3개, 각 20자 이내. limitationSource는 리뷰 근거면 review, 저자 진술이면 author, 없으면 null. " +
@@ -154,10 +163,12 @@ export async function writeCard(
       const e = byId.get(id);
       return e && (!paperId || e.paperId === paperId);
     });
-  // The headline is the only part a card cannot do without.
+  // The headline needs evidence; when the model cites none, ground it on the papers it summarises.
+  const fallback = card.layer4.flatMap((r) => valid(r.evidenceIds, r.paperId));
+  const layer1Ids = valid(card.layer1.evidenceIds);
   const layer1 = {
     text: cut(card.layer1.text, 60),
-    evidenceIds: valid(card.layer1.evidenceIds),
+    evidenceIds: layer1Ids.length ? layer1Ids : fallback.slice(0, 2),
   };
   if (!layer1.evidenceIds.length) return null;
   let layer2: Card["layer2"] = null;
@@ -200,6 +211,18 @@ export async function writeCard(
       evidenceIds,
       tldrEn: words(row.tldrEn, 25),
       oneLineKo: cut(row.oneLineKo, 50),
+      ...(row.flow?.background && row.flow.conclusion
+        ? {
+            flow: {
+              background: cut(row.flow.background, 160),
+              steps: row.flow.steps
+                .filter(Boolean)
+                .slice(0, 4)
+                .map((x) => cut(x, 40)),
+              conclusion: cut(row.flow.conclusion, 160),
+            },
+          }
+        : {}),
       ...(row.beforeAfter?.before && row.beforeAfter.after
         ? {
             beforeAfter: {

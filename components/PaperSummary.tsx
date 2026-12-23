@@ -89,6 +89,64 @@ function BeforeAfter({ row }: { row: PaperDigest }) {
   );
 }
 
+/** Background → method steps → conclusion, as a three-step diagram. */
+function ResearchFlow({ row }: { row: PaperDigest }) {
+  const f = row.flow!;
+  const box = "rounded-panel p-3 text-sm leading-relaxed";
+  const arrow = (
+    <ArrowRight
+      size={18}
+      className="mx-auto rotate-90 self-center text-muted md:rotate-0"
+    />
+  );
+  return (
+    <section>
+      <h4 className="sub mb-2 text-xs font-semibold">연구 흐름</h4>
+      <div className="grid items-stretch gap-2 md:grid-cols-[1fr_auto_1.3fr_auto_1fr]">
+        <div className={box + " bg-canvas"}>
+          <span className="sub mb-1 block text-xs font-semibold">
+            ① 연구 배경
+          </span>
+          {f.background}
+        </div>
+        {arrow}
+        <div className={box + " border"}>
+          <span className="sub mb-1 block text-xs font-semibold">
+            ② 방법·실험
+          </span>
+          {f.steps.length ? (
+            <ol className="space-y-1.5">
+              {f.steps.map((step, i) => (
+                <li key={i} className="flex gap-2">
+                  <span
+                    className={
+                      "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold text-paper " +
+                      colors[row.role]
+                    }
+                  >
+                    {i + 1}
+                  </span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <span className="sub">정보 없음</span>
+          )}
+        </div>
+        {arrow}
+        <div className={box + " border-2 " + borders[row.role]}>
+          <span className="sub mb-1 block text-xs font-semibold">
+            ③ 결과·결론
+          </span>
+          {f.conclusion}
+          <Cite ids={row.evidenceIds} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Bars({ k }: { k: KeyNumber }) {
   const top = Math.max(Math.abs(k.value), Math.abs(k.baseline ?? 0)) || 1;
   const bar = (label: string, v: number, mine: boolean) => (
@@ -207,7 +265,13 @@ export function Summary({
           )}
         </div>
       )}
-      {row.beforeAfter && <BeforeAfter row={row} />}
+      {row.flow && <ResearchFlow row={row} />}
+      {row.beforeAfter && (
+        <section>
+          <h4 className="sub mb-2 text-xs font-semibold">기존 방식과 비교</h4>
+          <BeforeAfter row={row} />
+        </section>
+      )}
       {!!row.keyNumbers?.length && (
         <section className="space-y-3">
           <h4 className="sub text-xs font-semibold">핵심 수치</h4>
