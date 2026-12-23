@@ -24,7 +24,8 @@ async function s2<T>(path: string): Promise<T[]> {
   const res = await request(
     "https://api.semanticscholar.org/graph/v1/paper/" + path,
     { headers: key ? { "x-api-key": key } : {} },
-    3,
+    // Without a key the shared pool is often busy: fail fast and let the caller fall back.
+    key ? 3 : 0,
   );
   return (await res.json()).data || [];
 }
@@ -89,7 +90,7 @@ export function findFrontier(citations: Citation[]) {
   const score = (p: Paper) => p.citationCount / (year - p.year + 1);
   return citations
     .map((c) => c.paper)
-    .filter((p) => p.year >= year - 1 && p.year <= year)
+    .filter((p) => p.year >= year - 2 && p.year <= year)
     .sort((a, b) => score(b) - score(a))
     .slice(0, 3);
 }

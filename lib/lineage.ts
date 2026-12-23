@@ -1,29 +1,35 @@
 import { get, set, hash } from "./cache";
-import { resolveSeed, makeQueries } from "./steps/queries";
+import { resolveSeed, makeQueries, proposeLineage } from "./steps/queries";
+import { verifyLineage } from "./steps/verify";
 import { citations } from "./semanticScholar";
 import { openLineage } from "./openLineage";
-import type { Paper, Citation } from "@/types";
+import type { Paper, Citation, Provider } from "@/types";
 export type Lineage = {
-  provider: "open" | "s2";
+  provider: Provider;
   seed: Paper;
   seedSource: string;
   englishTerm: string;
   followups: Citation[];
   open?: { survey: Paper | null; related: Paper[]; arxiv: Paper[] };
 };
+/**
+ * Search order:
+ * 1) Semantic Scholar (with key, retries) 2) Semantic Scholar (no key, one try)
+ * 3) OpenAlex citation graph + verified LLM lineage proposal
+ * 4) arXiv/Crossref keyword search — only for the "related" list, never a verified lineage.
+ */
 async function loadLineage(
   concept: string,
   learnedContext?: string,
   progress?: (stage: number) => void,
 ) {
-  const primary = !!process.env.S2_API_KEY;
   const key =
-    "lineage-v3-" +
+    "lineage-v4-" +
     hash(
       JSON.stringify([
         concept,
         learnedContext,
-        primary,
+        !!process.env.S2_API_KEY,
         !!process.env.LLM_API_KEY,
       ]),
     );
@@ -32,38 +38,50 @@ async function loadLineage(
     progress?.(1);
     return hit;
   }
-  const plan = await makeQueries(concept, learnedContext);
+  const [plan, proposal] = await Promise.all([
+    makeQueries(concept, learnedContext),
+    proposeLineage(concept, learnedContext),
+  ]);
   let known: Paper | undefined;
-  let prior: Lineage | undefined;
-  if (primary) {
-    try {
-      const source = await resolveSeed(concept, learnedContext, plan);
-      if (source) {
-        known = source.seed;
-        progress?.(1);
-        const followups = await citations(known.id);
-        prior = { ...source, provider: "s2", followups };
-        if (followups.some((c) => c.contexts.length)) {
-          await set(key, prior);
-          return prior;
-        }
+  try {
+    const source = await resolveSeed(concept, learnedContext, plan);
+    if (source) {
+      known = source.seed;
+      progress?.(1);
+      const followups = await citations(known.id);
+      if (followups.length >= 2 || followups.some((c) => c.contexts.length)) {
+        const result: Lineage = { ...source, provider: "s2", followups };
+        await set(key, result);
+        return result;
       }
-    } catch (e) {
-      console.warn(
-        "Semantic Scholar unavailable, switching to open sources",
-        String(e),
-      );
     }
+  } catch (e) {
+    console.warn(
+      "Semantic Scholar unavailable" +
+        (process.env.S2_API_KEY ? "" : " without a key") +
+        ", switching to OpenAlex",
+      String(e),
+    );
   }
-  const alt = await openLineage(
+  const graph = await verifyLineage(
     concept,
     plan,
+    proposal,
     known ? undefined : progress,
     known,
   );
-  const result = prior && !alt?.followups.length ? prior : alt;
-  if (result && (result.provider === "s2" || result.followups.length))
-    await set(key, result);
+  if (graph && graph.followups.length >= 2) {
+    await set(key, graph);
+    return graph;
+  }
+  const keyword = await openLineage(
+    concept,
+    plan,
+    known || graph ? undefined : progress,
+    known || graph?.seed,
+  );
+  const result = keyword || graph;
+  if (result?.followups.length) await set(key, result);
   return result;
 }
 

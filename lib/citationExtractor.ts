@@ -6,7 +6,8 @@ const headings =
   /introduction|related work|method|approach|experiments?|evaluation|results?|conclusion|limitations?/i;
 function matches(text: string, seed: Paper) {
   const title = normalize(seed.title);
-  const arxiv = seed.source === "arxiv" ? seed.id.split("v")[0] : null;
+  const arxiv =
+    seed.source === "arxiv" ? seed.id.split("v")[0] : seed.arxivId || null;
   return (
     (title.length >= 12 && normalize(text).includes(title)) ||
     !!(seed.doi && text.toLowerCase().includes(seed.doi.toLowerCase())) ||

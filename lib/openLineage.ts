@@ -152,7 +152,7 @@ export async function openLineage(
       });
   }
   return {
-    provider: "open",
+    provider: "keyword",
     seed,
     seedSource: known
       ? "s2"
