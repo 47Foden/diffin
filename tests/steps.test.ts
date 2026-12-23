@@ -83,3 +83,51 @@ test("L3 batches 20 by five and removes invented evidence", async (t) => {
   assert.equal(rows[1].relation, "확장");
   assert.equal(rows.length, 20);
 });
+import { buildTimeline } from "@/lib/select";
+import { findFrontier } from "@/lib/semanticScholar";
+test("timeline reserves unique roles, relaxes only when short", () => {
+  const year = new Date().getFullYear();
+  const cs = [8, 6, 4, 1, 0].map((age, i) => ({
+    paper: { ...seed, id: String(i), venue: "ICML", year: year - age },
+    contexts: [],
+    intents: [],
+    isInfluential: true,
+  }));
+  const rs = cs.map((c) => ({
+    paperId: c.paper.id,
+    changed: "",
+    reason: "",
+    relation: "대체" as const,
+    evidence: ["quote"],
+  }));
+  for (const purpose of ["flow", "latest"] as const) {
+    const nodes = buildTimeline(
+      seed,
+      cs,
+      rs,
+      null,
+      findFrontier(cs),
+      {},
+      {},
+      purpose,
+    );
+    assert.equal(
+      new Set(nodes.map((n) => n.paperId)).size,
+      purpose === "flow" ? 5 : 6,
+    );
+    assert.equal(nodes.at(-1)?.role, "최전선");
+  }
+  cs[2].paper.venue = "";
+  const small = buildTimeline(
+    seed,
+    cs.slice(0, 3),
+    rs,
+    null,
+    [],
+    { "2": [{ weaknesses: "", url: "" }] },
+    {},
+    "flow",
+  );
+  assert.equal(small.length, 4);
+  assert.ok(small.at(-1)?.relaxed);
+});

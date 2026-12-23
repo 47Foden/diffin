@@ -9,6 +9,8 @@ test("BatchNorm retries 429, filters, ranks and caches", async (t) => {
   delete process.env.LLM_API_KEY;
   let n = 0;
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (!url.includes("semanticscholar") || url.includes("survey"))
+      return Response.json({ data: [], notes: [] });
     assert.equal(new Headers(init.headers).get("x-api-key"), "unit");
     if (++n <= 3)
       return new Response("", { status: 429, headers: { "retry-after": "0" } });
