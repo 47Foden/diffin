@@ -65,7 +65,7 @@ export function buildTimeline(
     );
   }
   const inRange = (p: Paper) =>
-    p.year >= seed.year && p.year <= year && p.id !== seed.id;
+    p.year >= seed.year - 1 && p.year <= year && p.id !== seed.id;
   const related = citations.filter(
     (c) => inRange(c.paper) && evaluate(c.paper).signals.relation,
   );
@@ -144,5 +144,9 @@ export function buildTimeline(
       relaxed: true,
     });
   }
-  return nodes.sort((a, b) => a.year - b.year).slice(0, MAX_PAPERS);
+  // The origin always comes first, the rest by year.
+  return [nodes[0], ...nodes.slice(1).sort((a, b) => a.year - b.year)].slice(
+    0,
+    MAX_PAPERS,
+  );
 }

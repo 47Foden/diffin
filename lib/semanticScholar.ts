@@ -110,7 +110,7 @@ export async function proposedOnS2(
       const p = (await search(s.title)).find(
         (x) => normalize(x.title) === normalize(s.title),
       );
-      if (!p || p.id === seed.id || p.year < seed.year) continue;
+      if (!p || p.id === seed.id || p.year < seed.year - 1) continue;
       const ref = await referenceTo(p.id, seed.id);
       rows.push({
         paper: p,

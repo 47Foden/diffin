@@ -79,7 +79,7 @@ export async function verifyLineage(
   const seen = new Set([seedKey]);
   function add(p: Paper, proposedBy: "llm" | "graph", hypothesis?: string) {
     const key = normalize(p.title);
-    if (seen.has(key) || p.year < seed!.year || p.year > year) return;
+    if (seen.has(key) || p.year < seed!.year - 1 || p.year > year) return;
     seen.add(key);
     rows.push({
       paper: p,

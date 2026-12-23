@@ -16,6 +16,7 @@ export function reason(
   if (provider === "keyword") return "keyword";
   const c = followups.find((f) => f.paper.id === p.id);
   if (!c) return "keyword";
+  if (c.proposedBy === "llm") return c.cites ? "cites" : "llm-unverified";
   return c.cites === false ? "llm-unverified" : "cites";
 }
 

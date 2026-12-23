@@ -379,3 +379,71 @@ test("the timeline aims for five papers and marks weaker fills", () => {
     nodes.some((n) => n.changed === "변화 1" || n.changed === "변화 2"),
   );
 });
+
+test("when S2 and OpenAlex both fail, the LLM lineage found on arXiv still gives a timeline", async (t) => {
+  process.env.DIFFIN_CACHE = await mkdtemp(tmpdir() + "/diffin-");
+  process.env.S2_API_KEY = "unit";
+  process.env.LLM_API_KEY = "test";
+  const KD = "Distilling the Knowledge in a Neural Network";
+  const entries: Record<string, [string, string]> = {
+    [KD]: ["1503.02531", "2015"],
+    "FitNets: Hints for Thin Deep Nets": ["1412.6550", "2014"],
+    "DistilBERT, a distilled version of BERT": ["1910.01108", "2019"],
+  };
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url.includes("openai.com")) {
+      const system = JSON.parse(String(init.body)).messages[0].content;
+      return system.includes("발전 경로 후보")
+        ? llm({
+            seed: { title: KD, year: 2015 },
+            successors: [
+              {
+                title: "FitNets: Hints for Thin Deep Nets",
+                year: 2014,
+                hypothesis: "중간 표현 전달",
+              },
+              {
+                title: "DistilBERT, a distilled version of BERT",
+                year: 2019,
+                hypothesis: "언어모델 증류",
+              },
+            ],
+          })
+        : llm({
+            englishTerm: "knowledge distillation",
+            queries: ["knowledge distillation"],
+            seedCandidates: [],
+          });
+    }
+    if (url.includes("semanticscholar"))
+      return new Response("", { status: 403 });
+    if (url.includes("openalex")) return new Response("", { status: 401 });
+    if (url.includes("crossref"))
+      return Response.json({ message: { items: [] } });
+    if (url.includes("export.arxiv.org")) {
+      const q = new URL(url).searchParams.get("search_query") || "";
+      const hit = Object.entries(entries).find(([title]) => q.includes(title));
+      return new Response(
+        "<feed>" +
+          (hit
+            ? "<entry><id>https://arxiv.org/abs/" +
+              hit[1][0] +
+              "v1</id><title>" +
+              hit[0] +
+              "</title><summary>abstract</summary><published>" +
+              hit[1][1] +
+              "-01</published></entry>"
+            : "") +
+          "</feed>",
+      );
+    }
+    return new Response("", { status: 404 });
+  });
+  const result = await lineage("Knowledge Distillation");
+  assert.equal(result?.seed.title, KD);
+  // FitNets' preprint (2014) is a year before the 2015 seed and still counts.
+  const titles = result!.followups.map((c) => c.paper.title);
+  assert.ok(titles.includes("FitNets: Hints for Thin Deep Nets"));
+  assert.ok(titles.includes("DistilBERT, a distilled version of BERT"));
+  assert.ok(result!.followups.every((c) => c.proposedBy === "llm"));
+});

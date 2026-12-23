@@ -37,7 +37,9 @@ test("BatchNorm retries 429, keeps influential or method citations, ranks and ca
   assert.equal(body.followups.length, 20);
   // Influential citations first, then by citation count; method-only citations also count.
   assert.equal(body.followups[0].paper.id, "23");
-  assert.ok(body.followups.every((c: { isInfluential: boolean }) => c.isInfluential));
+  assert.ok(
+    body.followups.every((c: { isInfluential: boolean }) => c.isInfluential),
+  );
   await GET(req);
   assert.equal(n, 5);
 });

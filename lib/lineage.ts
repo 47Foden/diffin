@@ -1,6 +1,7 @@
 import { get, set, hash } from "./cache";
 import { resolveSeed, makeQueries, proposeLineage } from "./steps/queries";
 import { verifyLineage } from "./steps/verify";
+import { proposalOnOpenSources } from "./steps/proposalOpen";
 import { citations, proposedOnS2 } from "./semanticScholar";
 import { normalize } from "./openreview";
 import { openLineage } from "./openLineage";
@@ -25,7 +26,7 @@ async function loadLineage(
   progress?: (stage: number) => void,
 ) {
   const key =
-    "lineage-v5-" +
+    "lineage-v6-" +
     hash(
       JSON.stringify([
         concept,
@@ -39,10 +40,20 @@ async function loadLineage(
     progress?.(1);
     return hit;
   }
-  const [plan, proposal] = await Promise.all([
+  const [queries, proposal] = await Promise.all([
     makeQueries(concept, learnedContext),
     proposeLineage(concept, learnedContext),
   ]);
+  // The proposed origin is also a seed candidate.
+  const plan = queries && {
+    ...queries,
+    seedCandidates: [
+      ...(proposal?.seed?.title
+        ? [{ title: proposal.seed.title, year: proposal.seed.year }]
+        : []),
+      ...queries.seedCandidates,
+    ].slice(0, 3),
+  };
   let known: Paper | undefined;
   try {
     const source = await resolveSeed(concept, learnedContext, plan);
@@ -82,13 +93,53 @@ async function loadLineage(
     await set(key, graph);
     return graph;
   }
+  // Citation APIs gave too little: keep the LLM lineage papers that exist on arXiv/Crossref,
+  // so there is always a timeline to show.
+  let base: Lineage | null = graph;
+  if (proposal?.successors.length) {
+    const open = await proposalOnOpenSources(
+      proposal,
+      known || graph?.seed || null,
+      (graph?.followups || []).map((c) => normalize(c.paper.title)),
+    );
+    if (open.seed && (open.followups.length || graph?.followups.length)) {
+      progress?.(1);
+      base = {
+        provider: graph?.provider || "keyword",
+        seed: open.seed,
+        seedSource: known ? "s2" : graph?.seedSource || "llm-verified",
+        englishTerm: plan?.englishTerm || concept,
+        followups: [...open.followups, ...(graph?.followups || [])],
+        open: {
+          survey: graph?.open?.survey || null,
+          related: [
+            ...open.followups.map((c) => c.paper),
+            ...(graph?.open?.related || []),
+          ],
+          arxiv: graph?.open?.arxiv || [],
+        },
+      };
+      if (base.followups.length >= 2) {
+        await set(key, base);
+        return base;
+      }
+    }
+  }
   const keyword = await openLineage(
     concept,
     plan,
-    known || graph ? undefined : progress,
-    known || graph?.seed,
+    known || base ? undefined : progress,
+    known || base?.seed,
   );
-  const result = keyword || graph;
+  if (keyword && base) {
+    const seen = new Set(base.followups.map((c) => normalize(c.paper.title)));
+    keyword.followups = [
+      ...base.followups,
+      ...keyword.followups.filter((c) => !seen.has(normalize(c.paper.title))),
+    ];
+    keyword.seedSource = base.seedSource;
+  }
+  const result = keyword || base;
   if (result?.followups.length) await set(key, result);
   return result;
 }
