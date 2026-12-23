@@ -1,5 +1,1 @@
-{
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "functions": {"api/research.py": {"includeFiles": "{app,insights,evolution,literature}.py", "maxDuration": 60}}
-}
+{"framework":"nextjs","functions":{"app/api/**/route.ts":{"maxDuration":120}}}

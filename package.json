@@ -1,6 +1,31 @@
 {
   "name": "diffin",
   "private": true,
-  "scripts": {"build": "node build.mjs"},
-  "dependencies": {"pdfjs-dist":"5.4.624","idb-keyval":"6.2.2"}
+  "scripts": {
+    "build": "next build --webpack",
+    "dev": "next dev --webpack",
+    "start": "next start",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1",
+    "idb-keyval": "6.2.2",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "pdfjs-dist": "5.4.624",
+    "pretendard": "^1.3.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.5.35",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^3.4.19",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
 }
