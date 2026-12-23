@@ -44,10 +44,10 @@ export default function SignalBadges({ signals }: { signals: Signals }) {
 }
 export function SelectionGuide({
   curated,
-  openData,
+  provider,
 }: {
   curated?: boolean;
-  openData?: boolean;
+  provider?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   return (
@@ -61,9 +61,11 @@ export function SelectionGuide({
       <span>
         {curated
           ? "데모 출처 · arXiv"
-          : openData
-            ? "공개 논문 검색 · arXiv / Crossref"
-            : "Data from Semantic Scholar"}
+          : provider === "openalex"
+            ? "Data from OpenAlex · 인용 문장 arXiv"
+            : provider === "keyword" || provider === "open"
+              ? "공개 논문 검색 · arXiv / Crossref"
+              : "Data from Semantic Scholar"}
       </span>
       <dialog
         ref={ref}
@@ -81,13 +83,13 @@ export function SelectionGuide({
           후속 연구를 살펴봅니다.
         </p>
         <p>
-          검증·채택·적합성 중 두 가지 이상이 확인된 연구를 우선합니다. 적합성은
-          게재처나 서베이 유무로 판단합니다. 공개 자료에서는 본문 해설과 1,500자
-          이하 초록도 적합성 신호로 사용합니다.
+          관계(대체·확장)와 근거 신뢰도(인용 문장 &gt; 본문 &gt; 초록),
+          검증·채택·적합성 신호, 인용 수를 점수로 합쳐 최대 5편을 고릅니다.
         </p>
         <p>
-          4편을 채우지 못하면 한 가지만 확인된 연구도 포함하고 ‘근거 약함’을
-          표시합니다. 인용 빈도, 채택 여부, 발표 시점에 따라 역할을 나눕니다.
+          원조 1편에 전환점·표준·최전선을 채우며, 흐름 이해는 전환점을, 최신
+          동향은 최전선을 더 많이 담습니다. 3편을 채우지 못하면 근거가 약한
+          연구도 넣고 ‘근거 약함’을 표시합니다.
         </p>
         <button className="primary" onClick={() => ref.current?.close()}>
           닫기

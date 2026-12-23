@@ -68,14 +68,20 @@ export default function Timeline({
           ))}
         </ol>
       </div>
-      {selected && row && (
+      {selected && (
         <aside className="min-w-0 rounded-panel border p-4" aria-live="polite">
           <Badge role={selected.role} />
           <h3 className="my-3 font-mono text-sm font-semibold">
             {selected.title}
           </h3>
           <SignalBadges signals={selected.signals} />
-          <Summary row={row} />
+          <Summary
+            row={row}
+            abstract={
+              card.evidences.find((e) => e.paperId === id && e.type === "paper")
+                ?.text
+            }
+          />
           {card.evidences
             .filter((e) => e.type === "citation" && e.paperId === id)
             .map((e) => (
