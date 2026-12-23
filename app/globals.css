@@ -1,3 +1,47 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+@layer base {
+  * {
+    @apply border-line;
+  }
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  button,
+  a,
+  input,
+  textarea,
+  summary {
+    @apply focus-visible:outline-accent focus-visible:outline-offset-4;
+  }
+  button:disabled {
+    @apply opacity-40 cursor-not-allowed;
+  }
+  summary {
+    @apply cursor-pointer;
+  }
+  input,
+  textarea {
+    @apply w-full min-w-0 bg-paper border rounded-panel px-4 py-3 placeholder:text-muted/70;
+  }
+}
+@layer components {
+  .panel {
+    @apply rounded-panel border bg-paper shadow-panel p-6;
+  }
+  .primary {
+    @apply flex justify-center items-center gap-2 rounded-panel bg-accent px-5 py-3 text-paper font-semibold enabled:hover:bg-accent/90;
+  }
+  .chip {
+    @apply rounded-full px-3 py-1.5 bg-paper border text-sm font-medium hover:border-accent hover:text-accent;
+  }
+  .sub {
+    @apply text-sm text-muted;
+  }
+  .heading {
+    @apply text-2xl font-bold tracking-tight sm:text-3xl;
+  }
+}
