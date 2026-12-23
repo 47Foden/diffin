@@ -65,6 +65,7 @@ test("missing S2 key, exhausted 429s and cached open lineage work without fabric
     }
     if (url.includes("crossref")) return new Response("", { status: 503 });
     if (url.includes("openreview")) return Response.json({ notes: [] });
+    if (url.includes("openalex")) return Response.json({ results: [] });
     if (url.includes("/html/")) return new Response(html);
     assert.ok(url.includes("export.arxiv.org"));
     return new Response(
@@ -72,8 +73,9 @@ test("missing S2 key, exhausted 429s and cached open lineage work without fabric
     );
   });
   const result = await lineage(seed.title);
-  assert.equal(result?.provider, "open");
-  assert.equal(s2, 0);
+  assert.equal(result?.provider, "keyword");
+  // Without a key Semantic Scholar is tried once, without retries.
+  assert.equal(s2, 1);
   assert.equal(result?.followups[0].origin, "html");
   assert.equal(result?.followups[0].isInfluential, false);
   const calls = mock.mock.calls.length;
@@ -86,7 +88,7 @@ test("missing S2 key, exhausted 429s and cached open lineage work without fabric
       body: JSON.stringify({ concept: seed.title, purpose: "flow" }),
     }),
   );
-  assert.equal(s2, 4);
+  assert.equal(s2, 5);
   assert.equal(r.status, 422);
   const body = await r.json();
   assert.equal(body.discovery.related[0].id, "2201.12345v1");

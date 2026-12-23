@@ -29,7 +29,7 @@ test("six offline demo variants are complete, ordered and fully referenced", asy
         card.timeline.map((n) => n.year).sort(),
       );
       assert.equal(card.layer4.length, card.timeline.length);
-      for (const layer of [card.layer1, card.layer2, ...card.layer4]) {
+      for (const layer of [card.layer1, card.layer2!, ...card.layer4]) {
         assert.ok(layer.evidenceIds.length);
         for (const id of layer.evidenceIds)
           assert.ok(card.evidences.find((e) => e.id === id && e.text && e.url));

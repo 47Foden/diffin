@@ -85,7 +85,7 @@ test("L3 batches 20 by five and removes invented evidence", async (t) => {
 });
 import { buildTimeline } from "@/lib/select";
 import { findFrontier } from "@/lib/semanticScholar";
-test("timeline reserves unique roles, relaxes only when short", () => {
+test("timeline fills at most five slots per purpose, relaxes only when short", () => {
   const year = new Date().getFullYear();
   const cs = [8, 6, 4, 1, 0].map((age, i) => ({
     paper: { ...seed, id: String(i), venue: "ICML", year: year - age },
@@ -111,25 +111,26 @@ test("timeline reserves unique roles, relaxes only when short", () => {
       {},
       purpose,
     );
-    assert.equal(
-      new Set(nodes.map((n) => n.paperId)).size,
-      purpose === "flow" ? 5 : 6,
-    );
+    assert.equal(new Set(nodes.map((n) => n.paperId)).size, 5);
     assert.equal(nodes.at(-1)?.role, "최전선");
+    const count = (role: string) => nodes.filter((n) => n.role === role).length;
+    assert.equal(count("최전선"), purpose === "flow" ? 1 : 2);
+    assert.equal(count("전환점"), purpose === "flow" ? 2 : 1);
   }
-  cs[2].paper.venue = "";
+  // Only low-confidence relations: the card would be too thin, so they fill in, marked as weak.
+  const weak = rs.map((r) => ({ ...r, confidence: "low" as const }));
   const small = buildTimeline(
     seed,
     cs.slice(0, 3),
-    rs,
+    weak,
     null,
     [],
-    { "2": [{ weaknesses: "", url: "" }] },
+    {},
     {},
     "flow",
   );
-  assert.equal(small.length, 4);
-  assert.ok(small.at(-1)?.relaxed);
+  assert.equal(small.length, 3);
+  assert.ok(small.slice(1).every((n) => n.relaxed));
 });
 import { writeCard } from "@/lib/steps/card";
 test("L4 validates complete summaries and rejects missing first layer references", async (t) => {
@@ -166,7 +167,7 @@ test("L4 validates complete summaries and rejects missing first layer references
     ]);
   const card = await run();
   assert.deepEqual(card?.layer4[0].evidenceIds, ["E1"]);
-  assert.deepEqual(card?.layer2.quiz, generated.layer2.quiz);
+  assert.deepEqual(card?.layer2?.quiz, generated.layer2.quiz);
   generated.layer1.evidenceIds = ["fake"];
   assert.equal(await run(), null);
 });

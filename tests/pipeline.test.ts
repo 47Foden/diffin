@@ -38,7 +38,7 @@ for (const open of [false, true])
                 items: q.batch.map((p: { id: string }) => ({
                   paperId: p.id,
                   relation: "확장",
-                  changed: "범위 확대",
+                  changed: "범위 확대 " + p.id,
                   reason: "",
                   evidence: ["quoted change"],
                 })),
@@ -145,7 +145,10 @@ for (const open of [false, true])
         [0, 1, 2, 3],
       );
       assert.equal(events.at(-1).data.timeline.length, 4);
-      assert.equal(events.at(-1).data.discovery.provider, open ? "open" : "s2");
+      assert.equal(
+        events.at(-1).data.discovery.provider,
+        open ? "keyword" : "s2",
+      );
       if (open)
         assert.equal(
           events
