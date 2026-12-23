@@ -1,7 +1,8 @@
 import { get, set, hash } from "./cache";
 import { resolveSeed, makeQueries, proposeLineage } from "./steps/queries";
 import { verifyLineage } from "./steps/verify";
-import { citations } from "./semanticScholar";
+import { citations, proposedOnS2 } from "./semanticScholar";
+import { normalize } from "./openreview";
 import { openLineage } from "./openLineage";
 import type { Paper, Citation, Provider } from "@/types";
 export type Lineage = {
@@ -24,7 +25,7 @@ async function loadLineage(
   progress?: (stage: number) => void,
 ) {
   const key =
-    "lineage-v4-" +
+    "lineage-v5-" +
     hash(
       JSON.stringify([
         concept,
@@ -48,7 +49,14 @@ async function loadLineage(
     if (source) {
       known = source.seed;
       progress?.(1);
-      const followups = await citations(known.id);
+      const cited = await citations(known.id);
+      // The citation sample can miss the well-known successors: add the verified LLM lineage.
+      const proposed = await proposedOnS2(proposal?.successors || [], known);
+      const seen = new Set(proposed.map((c) => normalize(c.paper.title)));
+      const followups = [
+        ...proposed,
+        ...cited.filter((c) => !seen.has(normalize(c.paper.title))),
+      ];
       if (followups.length >= 2 || followups.some((c) => c.contexts.length)) {
         const result: Lineage = { ...source, provider: "s2", followups };
         await set(key, result);
