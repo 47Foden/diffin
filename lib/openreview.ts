@@ -21,7 +21,7 @@ export function getReviews(title: string) {
     "reviews:" + title,
     async () => {
       const match = (
-        await notes("/search?source=papers&term=" + encodeURIComponent(title))
+        await notes("/search?source=forum&term=" + encodeURIComponent(title))
       ).find(
         (n) =>
           n.id === n.forum &&

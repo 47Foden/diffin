@@ -1,3 +1,4 @@
+import type { Lineage } from "./lineage";
 import { findSurvey, findFrontier } from "./semanticScholar";
 import { searchArxiv } from "./arxiv";
 import { normalize, getReviews, type Review } from "./openreview";
@@ -14,14 +15,15 @@ export async function collect(
   term: string,
   seed: Paper,
   followups: Citation[],
+  open?: Lineage["open"],
 ) {
   const papers = [seed, ...followups.map((c) => c.paper)];
   const reviews: Reviews = {},
     adoption: Adoptions = {};
   papers.forEach((p) => (adoption[p.id] = getAdoption(p.title)));
   const [survey, arxiv] = await Promise.all([
-    findSurvey(term),
-    searchArxiv(term),
+    open ? open.survey : findSurvey(term),
+    open ? open.arxiv : searchArxiv(term),
     Promise.all(
       papers
         .slice(0, 4)

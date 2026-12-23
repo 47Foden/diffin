@@ -18,8 +18,13 @@ export function makeQueries(concept: string, learnedContext?: string) {
     schema,
   );
 }
-export async function resolveSeed(concept: string, learnedContext?: string) {
-  const q = await makeQueries(concept, learnedContext);
+export async function resolveSeed(
+  concept: string,
+  learnedContext?: string,
+  plan?: Awaited<ReturnType<typeof makeQueries>>,
+) {
+  const q =
+    plan === undefined ? await makeQueries(concept, learnedContext) : plan;
   const englishTerm = q?.englishTerm || concept;
   const matches = [];
   for (const { title } of q?.seedCandidates || []) {

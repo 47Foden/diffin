@@ -1,7 +1,8 @@
 "use client";
 import Chat from "@/components/Chat";
 import { useEffect, useState } from "react";
-import type { Card } from "@/types";
+import Related from "@/components/Related";
+import type { Card, Discovery } from "@/types";
 import type { Input } from "@/lib/cards";
 import ChangeCard from "@/components/ChangeCard";
 import Link from "next/link";
@@ -19,7 +20,10 @@ function message(code: number) {
       : "근거가 충분한 자료를 찾지 못했어요";
 }
 export default function CardView({ query }: { query: Input }) {
-  const [card, set] = useState<Card & { saved?: boolean }>(),
+  const [partial, show] = useState<Discovery>();
+  const [card, set] = useState<
+      Card & { saved?: boolean; stale?: boolean; refreshing?: boolean }
+    >(),
     [error, fail] = useState(""),
     [stage, step] = useState(0),
     [retry, again] = useState(0);
@@ -27,6 +31,7 @@ export default function CardView({ query }: { query: Input }) {
     const a = new AbortController();
     async function load() {
       fail("");
+      show(undefined);
       step(0);
       const r = await fetch("/api/card", {
         method: "POST",
@@ -50,11 +55,20 @@ export default function CardView({ query }: { query: Input }) {
         buffer = chunks.pop()!;
         for (const chunk of chunks) {
           const event = JSON.parse(chunk.slice(6));
+          if (event.previous) {
+            set({ ...event.previous, refreshing: true });
+            continue;
+          }
           if (event.stage !== undefined) step(event.stage);
-          else
-            return event.status === 200
-              ? set(event.data)
-              : fail(message(event.status));
+          else {
+            if (event.status === 200) return set(event.data);
+            show(event.data?.discovery);
+            return fail(
+              event.data?.discovery?.reason === "model"
+                ? "논문은 찾았지만 카드 작성에는 서버의 LLM_API_KEY 설정이 필요합니다."
+                : message(event.status),
+            );
+          }
         }
       }
     }
@@ -66,17 +80,20 @@ export default function CardView({ query }: { query: Input }) {
   }, [query, retry]);
   if (error)
     return (
-      <div role="alert" className="panel space-y-4">
-        <p>{error}</p>
-        <div className="flex gap-3">
-          <button className="primary" onClick={() => again(retry + 1)}>
-            다시 시도
-          </button>
-          <Link className="chip self-center" href="/">
-            다른 개념 찾기
-          </Link>
+      <>
+        <div role="alert" className="panel space-y-4">
+          <p>{error}</p>
+          <div className="flex gap-3">
+            <button className="primary" onClick={() => again(retry + 1)}>
+              다시 시도
+            </button>
+            <Link className="chip self-center" href="/">
+              다른 개념 찾기
+            </Link>
+          </div>
         </div>
-      </div>
+        {partial && <Related data={partial} partial />}
+      </>
     );
   if (!card)
     return (
@@ -105,6 +122,16 @@ export default function CardView({ query }: { query: Input }) {
     );
   return (
     <>
+      {card.refreshing && (
+        <p role="status" className="sub mb-3">
+          저장된 결과 · 최근 연구를 확인하고 있습니다.
+        </p>
+      )}
+      {card.stale && (
+        <p role="status" className="sub mb-3">
+          갱신하지 못해 이전 탐색 결과를 표시합니다.
+        </p>
+      )}
       {card.saved && (
         <p className="mb-4 rounded-panel bg-accent/5 px-4 py-3 text-sm font-semibold text-accent">
           저장된 데모 결과
@@ -113,9 +140,15 @@ export default function CardView({ query }: { query: Input }) {
             : ""}
         </p>
       )}
+      {card.discovery?.seedSource === "fallback" && (
+        <p className="sub mb-4">
+          원조를 확정할 수 없어 검색 결과에서 출발 논문 후보를 선택했습니다.
+        </p>
+      )}
       <ChangeCard card={card}>
         <Chat query={{ ...query, demo: !!card.saved }} />
       </ChangeCard>
+      {card.discovery && <Related data={card.discovery} />}
     </>
   );
 }

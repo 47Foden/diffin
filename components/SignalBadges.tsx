@@ -42,7 +42,13 @@ export default function SignalBadges({ signals }: { signals: Signals }) {
     </div>
   );
 }
-export function SelectionGuide({ curated }: { curated?: boolean }) {
+export function SelectionGuide({
+  curated,
+  openData,
+}: {
+  curated?: boolean;
+  openData?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <footer className="sub mt-5 flex flex-wrap justify-between gap-3">
@@ -53,7 +59,11 @@ export function SelectionGuide({ curated }: { curated?: boolean }) {
         이 자료는 어떻게 골랐나요?
       </button>
       <span>
-        {curated ? "데모 출처 · arXiv" : "Data from Semantic Scholar"}
+        {curated
+          ? "데모 출처 · arXiv"
+          : openData
+            ? "공개 논문 검색 · arXiv / Crossref"
+            : "Data from Semantic Scholar"}
       </span>
       <dialog
         ref={ref}
@@ -72,7 +82,8 @@ export function SelectionGuide({ curated }: { curated?: boolean }) {
         </p>
         <p>
           검증·채택·적합성 중 두 가지 이상이 확인된 연구를 우선합니다. 적합성은
-          게재처나 서베이 유무로 판단합니다.
+          게재처나 서베이 유무로 판단합니다. 공개 자료에서는 본문 해설과 1,500자
+          이하 초록도 적합성 신호로 사용합니다.
         </p>
         <p>
           4편을 채우지 못하면 한 가지만 확인된 연구도 포함하고 ‘근거 약함’을

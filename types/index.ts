@@ -6,13 +6,16 @@ export type Paper = {
   citationCount: number;
   venue: string;
   url: string;
-  source: "s2" | "arxiv";
+  source: "s2" | "arxiv" | "crossref";
+  doi?: string;
+  passages?: string[];
 };
 export type Citation = {
   paper: Paper;
   contexts: string[];
   intents: string[];
   isInfluential: boolean;
+  origin?: "html" | "pdf";
 };
 export type Relation = {
   paperId: string;
@@ -46,7 +49,15 @@ export type Evidence = {
   paperId?: string;
 };
 export type Purpose = "flow" | "latest";
+export type Discovery = {
+  provider: "open" | "s2";
+  seed: Paper;
+  seedSource: string;
+  related: Paper[];
+  reason?: string;
+};
 export type Card = {
+  discovery?: Discovery;
   curated?: boolean;
   concept: string;
   purpose: Purpose;

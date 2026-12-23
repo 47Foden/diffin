@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { GET } from "@/app/api/collect/route";
 test("collect merges survey, arXiv, frontier and exact public reviews", async (t) => {
   process.env.DIFFIN_CACHE = await mkdtemp(tmpdir() + "/diffin-");
+  process.env.S2_API_KEY = "unit";
   delete process.env.LLM_API_KEY;
   const year = new Date().getFullYear();
   const paper = { paperId: "s", title: "Attention!", year, citationCount: 4 };
@@ -34,6 +35,7 @@ test("collect merges survey, arXiv, frontier and exact public reviews", async (t
             {
               citingPaper: { ...paper, paperId: "f", title: "Other" },
               intents: ["methodology"],
+              contexts: ["cited"],
               isInfluential: true,
             },
           ]

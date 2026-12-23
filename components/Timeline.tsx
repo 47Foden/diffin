@@ -76,6 +76,26 @@ export default function Timeline({
           </h3>
           <SignalBadges signals={selected.signals} />
           <Summary row={row} />
+          {card.evidences
+            .filter((e) => e.type === "citation" && e.paperId === id)
+            .map((e) => (
+              <blockquote className="sub mt-3 border-l-2 pl-3" key={e.id}>
+                {e.text}
+              </blockquote>
+            ))}
+          {url?.startsWith("https://arxiv.org/abs/") && (
+            <a
+              className="mt-3 block text-sm text-accent"
+              target="_blank"
+              rel="noreferrer"
+              href={
+                "https://www.alphaxiv.org/abs/" +
+                encodeURIComponent(url.split("/").pop()!)
+              }
+            >
+              alphaXiv ↗
+            </a>
+          )}
           {url && /^https?:\/\//.test(url) && (
             <a
               className="mt-3 block text-sm text-accent"

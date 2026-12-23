@@ -2,7 +2,7 @@ import { snapshot } from "./snapshots";
 import { lecturePages } from "./lecture";
 import { z } from "zod";
 import { get, set, hash } from "./cache";
-import type { Card } from "@/types";
+import type { Card, Discovery } from "@/types";
 import { research } from "./pipeline";
 import { evidenceFor, writeCard } from "./steps/card";
 export const input = z.object({
@@ -36,13 +36,19 @@ export const keyFor = (q: Input) =>
       q.lectureId ? null : q.lectureEvidence,
     ]),
   );
+export class Insufficient extends Error {
+  constructor(public discovery: Discovery) {
+    super("evidence");
+  }
+}
+export const cardDays = (q: Input) => (q.purpose === "latest" ? 1 : 7);
 export async function generate(q: Input, progress?: (n: number) => void) {
   const key = keyFor(q);
   if (q.demo) {
     const saved = await snapshot(q);
     if (saved) return { ...saved, saved: true };
   }
-  const hit = await get<Card>(key);
+  const hit = await get<Card>(key, cardDays(q));
   if (hit) return hit;
   progress?.(0);
   const pages = q.lectureId
@@ -55,7 +61,23 @@ export async function generate(q: Input, progress?: (n: number) => void) {
     progress,
   );
   if (!data) throw new Error("seed");
-  if (data.timeline.length < 4) throw new Error("evidence");
+  const used = new Set(data.timeline.map((n) => n.paperId));
+  const related = data.open?.related || data.followups.map((c) => c.paper);
+  const discovery: Discovery = {
+    provider: data.provider,
+    seed: data.seed,
+    seedSource: data.seedSource,
+    related: related
+      .filter((p) => !used.has(p.id))
+      .sort((a, b) => b.year - a.year)
+      .slice(0, 6),
+  };
+  if (data.timeline.length < 4 || !process.env.LLM_API_KEY)
+    throw new Insufficient({
+      ...discovery,
+      related: related.slice(0, 10),
+      reason: !process.env.LLM_API_KEY ? "model" : "signals",
+    });
   progress?.(3);
   const result = await writeCard(
     q.concept,
@@ -63,7 +85,13 @@ export async function generate(q: Input, progress?: (n: number) => void) {
     evidenceFor(data, pages),
     q.purpose,
   );
-  if (!result) throw new Error("evidence");
+  if (!result)
+    throw new Insufficient({
+      ...discovery,
+      related: related.slice(0, 10),
+      reason: "generation",
+    });
+  result.discovery = discovery;
   await set(key, result);
   return result;
 }

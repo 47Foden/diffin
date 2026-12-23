@@ -1,4 +1,6 @@
-import { generate, input } from "@/lib/cards";
+import { get } from "@/lib/cache";
+import type { Card } from "@/types";
+import { generate, input, Insufficient, keyFor, cardDays } from "@/lib/cards";
 import { snapshot } from "@/lib/snapshots";
 import { Upstream } from "@/lib/http";
 export async function POST(req: Request) {
@@ -29,12 +31,15 @@ export async function POST(req: Request) {
             ? 404
             : 422;
       console.warn("card", status, Date.now() - start, "ms");
+      const old = await get<Card>(keyFor(q.data!));
+      if (old) return { status: 200, data: { ...old, stale: true } };
       const demo = await snapshot(q.data!);
       return demo
         ? { status: 200, data: { ...demo, saved: true } }
         : {
             status,
             data: {
+              discovery: e instanceof Insufficient ? e.discovery : undefined,
               error:
                 status === 404 ? "seed" : status === 429 ? "rate" : "evidence",
             },
@@ -53,6 +58,11 @@ export async function POST(req: Request) {
             new TextEncoder().encode("data: " + JSON.stringify(event) + "\n\n"),
           );
       };
+      const key = keyFor(q.data!);
+      if (!q.data!.demo && !(await get<Card>(key, cardDays(q.data!)))) {
+        const previous = await get<Card>(key);
+        if (previous) send({ previous });
+      }
       send(await run((stage) => send({ stage })));
       if (!req.signal.aborted) c.close();
     },

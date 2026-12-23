@@ -151,7 +151,10 @@ export default function ChangeCard({
           ))}
         </Layer>
       </article>
-      <SelectionGuide curated={card.curated} />
+      <SelectionGuide
+        openData={card.discovery?.provider === "open"}
+        curated={card.curated}
+      />
       {children}
     </EvidencePanel>
   );

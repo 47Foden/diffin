@@ -24,7 +24,13 @@ export function buildTimeline(
       relation: r?.relation === "확장" || r?.relation === "대체",
       verified: !!(p.venue.trim() || reviews[p.id]?.length),
       adopted: !!adoption[p.id]?.length,
-      suitable: !!(p.venue.trim() || survey),
+      suitable: !!(
+        p.venue.trim() ||
+        survey ||
+        (p.passages?.length &&
+          p.abstract.length > 0 &&
+          p.abstract.length <= 1500)
+      ),
     };
     return {
       paperId: p.id,
@@ -62,7 +68,7 @@ export function buildTimeline(
       }
     }
     const influential = available
-      .filter((c) => c.isInfluential)
+      .filter((c) => c.isInfluential || !!c.origin)
       .map((c) => c.paper);
     const adopted = available
       .map((c) => c.paper)

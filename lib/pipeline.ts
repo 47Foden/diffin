@@ -12,8 +12,10 @@ export async function research(
   const l = await lineage(concept, context, progress);
   if (!l) return null;
   progress?.(2);
-  const relations = await classifyRelations(l.seed, l.followups);
-  const extra = await collect(l.englishTerm, l.seed, l.followups);
+  const [relations, extra] = await Promise.all([
+    classifyRelations(l.seed, l.followups),
+    collect(l.englishTerm, l.seed, l.followups, l.open),
+  ]);
   const timeline = buildTimeline(
     l.seed,
     l.followups,

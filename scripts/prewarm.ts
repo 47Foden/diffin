@@ -21,10 +21,11 @@ async function prewarm() {
             body: JSON.stringify(q),
           }),
         );
-        const card: Card & { saved?: boolean } = await res.json();
+        const card: Card & { saved?: boolean; stale?: boolean } =
+          await res.json();
         if (!res.ok || card.timeline.length < 4)
           throw Error("insufficient data " + res.status);
-        if (!card.saved) {
+        if (!card.saved && !card.stale) {
           const path = snapshotPath(q)!;
           await writeFile(path + ".tmp", JSON.stringify(card, null, 2) + "\n");
           await rename(path + ".tmp", path);
@@ -34,7 +35,7 @@ async function prewarm() {
           concept,
           purpose,
           card.timeline.length,
-          card.saved ? "preserved snapshot" : "generated",
+          card.saved || card.stale ? "preserved snapshot" : "generated",
         );
       } catch (e) {
         console.error(concept, purpose, String(e));

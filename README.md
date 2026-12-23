@@ -16,7 +16,7 @@ npm run dev
 
 | 서버 환경변수 | 용도 |
 | --- | --- |
-| S2_API_KEY | Semantic Scholar의 x-api-key 헤더. 미설정 시 공개 한도가 적용되며 429가 발생할 수 있습니다. |
+| S2_API_KEY | 선택 사항. 설정하면 Semantic Scholar를 우선 사용하고, 생략하면 arXiv·Crossref로 바로 검색합니다. |
 | LLM_API_KEY | OpenAI Chat Completions용 키. 새 카드 생성, 강의 분석, 후속 질문에 필요합니다. |
 | LLM_MODEL | JSON 객체 출력과 temperature 0을 지원하는 모델. 기본값은 gpt-4.1-mini입니다. |
 | DIFFIN_CACHE | 선택 사항. 런타임 JSON 캐시 경로입니다. 기본값은 로컬 data/cache, Vercel /tmp/diffin입니다. |
@@ -52,11 +52,20 @@ DIFFIN_CACHE="$(mktemp -d)" npm run prewarm
 
 ## 수집과 근거
 
-- [Semantic Scholar Graph API](https://api.semanticscholar.org/api-docs/graph)에서 제목을 대조하고 원조 후보와 인용을 조회합니다. 429면 Retry-After를 적용해 최대 3회 재시도합니다. influential이면서 methodology 인용인 상위 20개를 분류합니다.
-- [arXiv API](https://info.arxiv.org/help/api/index.html)는 제목으로 최신 보조 자료를 찾습니다. 요청은 프로세스 내 직렬화하며 최소 3초 간격을 유지합니다. 인용 관계가 없는 자료는 자동으로 타임라인에 올리지 않습니다.
-- [OpenReview API v2](https://docs.openreview.net/) 공개 submission과 Official_Review를 제목 일치로 연결합니다. 수동 자료는 `data/adoption.json`의 paperTitle과 adoptedBy 배열(name, source, url), `data/explainers.json`의 paperTitle, text, url 객체로 관리합니다.
-- 관계 분류에서 인용 문장 대조를 통과한 대체·확장만 사용합니다. 적합성은 게재처 또는 서베이 유무로 판단합니다. 신호 기준을 완화한 노드에는 근거 약함을 표시합니다. 4개 미만이면 lineage는 확인한 노드만 반환하며 새 카드는 만들지 않습니다.
-- POST /api/card는 기본 JSON, Accept 헤더가 text/event-stream이면 진행 단계와 최종 결과를 SSE로 보냅니다. POST /api/chat은 최근 6개 대화와 카드 근거로 답하고 출처 ID 검증 후 문장 단위로 스트리밍합니다.
+**Semantic Scholar 승인 대기 중에는 S2_API_KEY를 비워 두세요.** 새 AI 카드에는 LLM_API_KEY만 필요합니다. 논문 수집에는 별도 API 키가 필요 없습니다. 키워드 예시는 `/api/lineage?concept=GPTQ`입니다. 응답의 provider가 open이면 공개 수집 경로, s2이면 Semantic Scholar 인용 경로입니다.
+
+1. [Semantic Scholar Graph API](https://api.semanticscholar.org/api-docs/graph) 키가 있으면 실제 검색 결과와 원조 후보의 제목을 대조합니다. 429는 Retry-After에 따라 최대 3회 재시도합니다. 인용 문맥이 있는 influential·methodology 후속 연구를 최대 20편 분류합니다. 키가 없거나 호출이 실패하거나 문맥을 확보하지 못하면 공개 수집을 시도합니다.
+2. [arXiv API](https://info.arxiv.org/help/api/index.html)에서 관련 논문 15편, 최신 논문 10편, 서베이 3편과 검색어 확장 결과를 조회합니다. [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/)에서 정규화 제목이 일치하는 논문의 DOI, 게재처, 인용 수를 보완합니다. 출발 논문의 정확한 제목을 대조하지 못하면 seedSource가 fallback이며 후보로 표시합니다.
+3. 중복을 제거한 최대 15편 중 arXiv 원문 최대 10편을 조사합니다. HTML 참고문헌 링크를 우선 사용하고, 참고문헌 구조를 찾지 못하면 PDF의 숫자형 인용을 분석합니다. arXiv는 한 프로세스에서 3초 이상 간격으로 직렬 요청합니다. 본문 수집에는 약 41초의 시간 예산을 두며 파일당 최대 12MiB, PDF는 첫 45쪽까지만 처리합니다. 저자·연도형 PDF, 스캔 파일, 길이가 긴 논문 등에서 인용을 놓칠 수 있습니다.
+4. 원문에서 확인한 인용 문장과 초록으로 관계를 판단합니다. 인용 근거를 대조한 대체·확장 관계에 검증·채택·적합성 중 두 신호를 우선 요구합니다. 4편 미만이면 한 신호까지 완화하고 표시합니다. 공개 경로에서는 직접 연결한 본문 인용이 있는 논문을 전환점 후보로 평가하며 Semantic Scholar 영향력 플래그는 부여하지 않습니다. 적합성에는 게재처, 서베이 또는 본문 발췌와 1,500자 이하의 초록을 사용합니다.
+5. [OpenReview](https://docs.openreview.net/)의 제목 일치 공개 리뷰와 수동 자료를 보완합니다. `data/adoption.json`은 paperTitle과 adoptedBy 배열(name, source, url), `data/explainers.json`은 paperTitle, text, url 객체입니다. alphaXiv는 arXiv 논문에 대한 추가 열람 링크입니다.
+6. POST /api/card는 JSON 또는 Accept: text/event-stream을 지원합니다. 카드가 완성되지 않으면 저장본 또는 확보된 논문 목록을 보여줍니다. HTTP 422 또는 SSE status 422의 data.discovery에 관련 연구가 포함될 수 있습니다. POST /api/chat은 최근 6개 대화와 캐시된 카드 근거만 사용합니다.
+
+## 캐시 및 선택적 Supabase 연동
+
+최신 검색과 수집 결과는 1일, 인용·서베이는 30일, 제목으로 확인한 공개 출발 논문은 90일 동안 재사용합니다. 본문은 arXiv 버전별, 관계 분류는 각 논문의 초록과 인용 문장별로 저장합니다. 최신 카드 1일, 흐름 카드 7일 이후에는 이전 결과를 표시하면서 갱신을 시도합니다. 외부 서비스의 일시적 제한으로 결과가 불완전할 수 있습니다.
+
+여러 인스턴스에서 공개 논문 자료를 재사용하려면 Supabase SQL Editor에서 [scripts/cache.sql](scripts/cache.sql)을 실행하고 서버의 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY를 설정하세요. 서비스 키는 브라우저에 노출하지 마세요. 공유 대상은 공개 검색·인용·원문 발췌·관계 분류이며 강의 파일, 개인별 카드, 대화는 제외됩니다. DIFFIN_CACHE를 명시한 경우 격리를 위해 파일만 사용합니다. Supabase를 설정하지 않아도 앱은 동작합니다.
 
 ## 배포 및 데이터 관리
 

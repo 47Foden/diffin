@@ -1,5 +1,5 @@
 import { get, set, hash } from "./cache";
-import { request } from "./http";
+import { request, sleep } from "./http";
 import type { Paper, Citation } from "@/types";
 type Raw = Partial<Paper> & { paperId: string };
 function paper(p: Raw): Paper {
@@ -15,7 +15,11 @@ function paper(p: Raw): Paper {
   };
 }
 const fields = "title,year,citationCount,abstract,venue,url";
+let nextRequest = 0;
 async function s2<T>(path: string): Promise<T[]> {
+  const delay = Math.max(0, nextRequest - Date.now());
+  nextRequest = Date.now() + delay + 1000;
+  if (delay) await sleep(delay);
   const key = process.env.S2_API_KEY;
   const res = await request(
     "https://api.semanticscholar.org/graph/v1/paper/" + path,
@@ -28,7 +32,7 @@ export const byCount = (a: Paper, b: Paper) =>
   b.citationCount - a.citationCount;
 export async function search(q: string) {
   const k = "search-" + hash(q);
-  const hit = await get<Paper[]>(k);
+  const hit = await get<Paper[]>(k, 1);
   if (hit) return hit;
   const rows = (
     await s2<Raw>("search?query=" + encodeURIComponent(q) + "&fields=" + fields)
@@ -41,7 +45,7 @@ export async function search(q: string) {
 }
 export async function citations(id: string) {
   const k = "citations-" + hash(id);
-  const hit = await get<Citation[]>(k);
+  const hit = await get<Citation[]>(k, 30);
   if (hit) return hit;
   const raw = await s2<Omit<Citation, "paper"> & { citingPaper: Raw }>(
     encodeURIComponent(id) +

@@ -7,7 +7,11 @@ export async function GET(req: Request) {
   try {
     const l = await lineage(term);
     return l
-      ? Response.json(await collect(term, l.seed, l.followups))
+      ? Response.json({
+          provider: l.provider,
+          related: l.open?.related,
+          ...(await collect(l.englishTerm, l.seed, l.followups, l.open)),
+        })
       : Response.json(null, { status: 404 });
   } catch (e) {
     console.warn(String(e));
