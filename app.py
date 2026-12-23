@@ -130,7 +130,7 @@ def extract(data):
     return text
 
 
-def synthesize(db, sid, question, result):
+def synthesize(db, sid, question, result, *, timeout=35):
     key = os.getenv("OPENAI_API_KEY")
     if not key or not result["papers"]:
         return "논문 발췌"
@@ -153,7 +153,7 @@ def synthesize(db, sid, question, result):
     req = urllib.request.Request("https://api.openai.com/v1/responses", json.dumps(payload).encode(),
                                  {"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=35) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             output = json.load(response)["output"]
         answer = "\n".join(c["text"] for item in output for c in item.get("content", [])
                            if c["type"] == "output_text")
@@ -272,17 +272,23 @@ def research_turn(db, data, session):
     question = data["question"].strip()
     if not 0 < len(question) <= 2000:
         raise ValueError("질문은 1~2000자로 입력하세요.")
+    previous_search = None
     result = dict(focus=topic, path=[course, chapter, topic], papers=[],
                   reading=[], related=[], status="", mode="근거 기반 탐색")
     if data.get("card"):
         for (saved,) in db.execute("SELECT result FROM turns WHERE sid=? ORDER BY id DESC", (sid,)):
-            card = next((c for c in json.loads(saved).get("cards", []) if c["id"] == data["card"]), None)
+            previous = json.loads(saved)
+            card = next((c for c in previous.get("cards", []) + previous.get("reading_cards", [])
+                         if c["id"] == data["card"]), None)
             if card:
                 break
         else:
             raise ValueError("이 세션에서 먼저 변화 카드를 선택하세요.")
         result.update(card=card["id"], status=card["title"], source=card["url"])
-        answer = "\n\n".join(filter(None, (card["summary"], card["reason"])))
+        facts = card.get("evidence", {})
+        excerpts = (facts[k].get("summary") or facts[k].get("quote", "")
+                    for k in ("method", "result", "limit") if k in facts)
+        answer = "\n\n".join(dict.fromkeys(filter(None, (card["summary"], card["reason"], *excerpts))))
         key = os.getenv("OPENAI_API_KEY")
         if key:
             history = [(q, saved["answer"][:1000]) for q, raw in db.execute(
@@ -314,13 +320,39 @@ def research_turn(db, data, session):
             raise ValueError("강의 페이지를 다시 선택하세요.")
         scope = pages[page-1] if page else ""
         term = search_phrase(course, chapter, topic)
-        cards, status = discover(term, scope, lambda term: fetch(term, limit=20, sort="relevance"), diagrams)
-        result.update(cards=cards, status=status, term=term, page=page,
-                      answer="변화 카드를 선택해 학습을 시작하세요." if cards else status)
+        cards, reading, status = discover(
+            term, scope, lambda term: fetch(term, limit=20, sort="relevance"), diagrams)
+        if data.get("refresh"):
+            for turn_id, saved in db.execute("SELECT id,result FROM turns WHERE sid=? ORDER BY id DESC", (sid,)):
+                previous = json.loads(saved)
+                if "cards" in previous:
+                    previous_search = turn_id
+                    if not (cards or reading) and (previous["cards"] or previous.get("reading_cards")):
+                        cards = previous["cards"]
+                        reading = previous.get("reading_cards", [])
+                        status += " 이전 검색 결과를 표시합니다."
+                    break
+        all_cards = cards + reading
+        paper_rows = [[c["date"], c["title"], c["id"], c["excerpt"]] for c in all_cards]
+        summary = dict(path=result["path"], papers=paper_rows,
+                       diagrams=[c["evidence"] for c in all_cards], status=status)
+        mode = synthesize(db, sid, question, summary, timeout=12)
+        for card in all_cards:
+            facts = card["evidence"]
+            best = next((facts[k]["summary"] for k in ("result", "method", "implication")
+                         if facts.get(k, {}).get("summary")), None)
+            if best:
+                card["summary"] = best
+        result.update(cards=cards, reading_cards=reading, status=status, term=term, page=page, mode=mode,
+                      answer=summary.get("answer", ""))
     for source, target in zip(result["path"], result["path"][1:]):
         db.execute("INSERT OR IGNORE INTO edges VALUES (?,?,?)", (sid, source, target))
-    db.execute("INSERT INTO turns(sid,question,result) VALUES (?,?,?)",
-               (sid, question, json.dumps(result)))
+    if previous_search is not None:
+        db.execute("UPDATE turns SET question=?,result=? WHERE id=?",
+                   (question, json.dumps(result), previous_search))
+    else:
+        db.execute("INSERT INTO turns(sid,question,result) VALUES (?,?,?)",
+                   (sid, question, json.dumps(result)))
 
 
 def api(db, data):

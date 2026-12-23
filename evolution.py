@@ -5,86 +5,47 @@ import os
 import re
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
 ROLES = ("원조", "전환점", "표준", "최전선")
-NORMALIZATION = r"batch\s*norm|layer\s*norm|rms\s*norm|정규화|normalization"
-PYTORCH = "https://docs.pytorch.org/docs/stable/generated/torch.nn."
 GUIDES = {
     "kv cache": "https://huggingface.co/docs/transformers/kv_cache",
     "transformer": "https://d2l.ai/chapter_attention-mechanisms-and-transformers/transformer.html",
     "grouped-query attention": "https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html",
     "low-rank adaptation": "https://huggingface.co/docs/peft/developer_guides/lora",
 }
-NOTES = "https://d2l.ai/chapter_convolutional-modern/batch-norm.html"
-HF = "https://huggingface.co/docs/transformers/model_doc/llama"
-SEED = [
-    ("1502.03167", "2015", "Batch Normalization", "원조",
-     "미니배치 통계로 활성값을 정규화해 깊은 신경망의 학습을 돕는다.",
-     "학습 단계에서 미니배치 평균과 분산을 사용한다. 작은 배치나 순차 모델에서는 이 통계에 의존하는 방식이 제약이 될 수 있다.",
-     "https://proceedings.mlr.press/v37/ioffe15.html", PYTORCH+"BatchNorm1d.html", NOTES, "1607.06450"),
-    ("1607.06450", "2016", "Layer Normalization", "전환점",
-     "배치 대신 샘플 내부의 특징 차원에서 정규화한다.",
-     "배치 크기에 의존하지 않고 순환 신경망의 각 시점에 적용할 수 있다.",
-     "", PYTORCH+"LayerNorm.html", "https://d2l.ai/chapter_attention-mechanisms-and-transformers/transformer.html", "1502.03167"),
-    ("1910.07467", "2019", "Root Mean Square Layer Normalization", "전환점",
-     "평균을 빼는 단계를 생략하고 평균 제곱근으로 스케일을 맞춘다.",
-     "LayerNorm에서 재중심화와 재스케일링을 구분하고, 재스케일링에 초점을 맞춰 연산을 단순화한다.",
-     "https://papers.nips.cc/paper_files/paper/2019/hash/1e8a19426224ca89e83cef47f1e7f53b-Abstract.html",
-     PYTORCH+"RMSNorm.html", PYTORCH+"RMSNorm.html", "1607.06450"),
-    ("2002.04745", "2020", "On Layer Normalization in the Transformer Architecture", "전환점",
-     "LayerNorm의 위치를 바꾸면 Transformer의 학습 초기 기울기 분포가 달라진다.",
-     "잔차 블록 안에 정규화를 두는 Pre-LN은 학습 초기 기울기의 안정성에 영향을 준다. 논문은 이 차이로 학습률 워밍업의 필요성을 설명한다.",
-     "https://proceedings.mlr.press/v119/xiong20b.html", HF,
-     "https://d2l.ai/chapter_attention-mechanisms-and-transformers/transformer.html", "1607.06450"),
-    ("2302.13971", "2023", "LLaMA: Open and Efficient Foundation Language Models", "표준",
-     "LLaMA는 Transformer 하위 층의 입력을 RMSNorm으로 정규화한다.",
-     "기술 보고서의 정규화 설정은 모델 설계에서 RMSNorm이 실제 채택된 사례를 보여 준다.",
-     "", HF, HF, "1910.07467"),
-]
 
 
-CACHE_SEED = [
-    ("1911.02150", "2019", "Fast Transformer Decoding: One Write-Head is All You Need", "원조",
-     "Multi-Query Attention은 여러 쿼리 헤드가 하나의 키·값 헤드를 공유한다.",
-     "자기회귀 디코딩에서 읽어야 하는 키와 값의 양을 줄인다. 공유 헤드 수를 한 개로 제한하는 것이 GQA와의 차이다.",
-     "", "https://huggingface.co/docs/transformers/model_doc/falcon",
-     GUIDES["grouped-query attention"], "2305.13245"),
-    ("2305.13245", "2023", "GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints", "전환점",
-     "Grouped-Query Attention은 쿼리 그룹마다 키·값 헤드를 공유한다.",
-     "MHA와 MQA 사이에서 그룹 수를 조절할 수 있다. 논문은 기존 다중 헤드 체크포인트를 변환하고 추가 학습하는 방식도 평가한다.",
-     "https://aclanthology.org/2023.emnlp-main.298/", HF,
-     GUIDES["grouped-query attention"], "1911.02150"),
-    ("2405.04434", "2024", "DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model", "전환점",
-     "MLA는 키와 값을 저차원 잠재 벡터로 함께 압축해 캐시에 저장한다.",
-     "MQA와 GQA가 헤드 공유 개수를 바꾸는 것과 달리, MLA는 저장할 표현의 차원을 줄인다. 위치 정보 처리를 위해 분리된 RoPE 키를 사용한다.",
-     "", "https://arxiv.org/html/2412.19437", "https://arxiv.org/html/2405.04434", "2305.13245"),
-    ("2412.19437", "2024", "DeepSeek-V3 Technical Report", "표준",
-     "DeepSeek-V3는 DeepSeek-V2에서 소개한 MLA를 모델에 채택했다.",
-     "V3 기술 보고서는 새 모델에서도 MLA를 유지한다고 명시한다. 이 사례는 저차원 KV 표현이 후속 모델에 적용된 근거다.",
-     "", "https://github.com/deepseek-ai/DeepSeek-V3", "https://arxiv.org/html/2412.19437", "2405.04434"),
-]
-
-
-def paper_link(ident):
-    return "https://arxiv.org/abs/" + ident
+def search_datacite(term):
+    # DataCite indexes arXiv DOIs independently of the arXiv Atom service.
+    phrase = " ".join(re.findall(r"[\w+-]+", term))
+    if not phrase:
+        return []
+    query = urllib.parse.urlencode({"query": f'prefix:10.48550 AND "{phrase}"', "page[size]": 20})
+    request = urllib.request.Request("https://api.datacite.org/dois?" + query,
+                                     headers={"User-Agent": "Diffin/1.2"})
+    with urllib.request.urlopen(request, timeout=7) as response:
+        rows = json.load(response)["data"]
+    papers = []
+    for row in rows:
+        attrs = row["attributes"]
+        ident = attrs["doi"].lower().removeprefix("10.48550/arxiv.")
+        if not re.fullmatch(r"\d{4}\.\d{4,5}", ident):
+            continue
+        abstract = next((d["description"] for d in attrs.get("descriptions", [])
+                         if d["descriptionType"] == "Abstract"), "")
+        titles = attrs.get("titles") or []
+        if not titles or not abstract or phrase.casefold() not in (titles[0]["title"] + " " + abstract).casefold():
+            continue
+        date = next((d["date"] for d in attrs.get("dates", []) if d["dateType"] == "Submitted"),
+                    f"20{ident[:2]}-{ident[2:4]}")
+        papers.append([date, titles[0]["title"], ident, abstract])
+    return papers
 
 
 def eligible(signals):
     return "관계" in signals and sum(k in signals for k in ("검증", "채택", "적합성")) >= 2
-
-
-def curated(seed):
-    rows = []
-    for ident, year, title, role, summary, reason, venue, adoption, guide, related in seed:
-        citation_source = related if role == "원조" else ident
-        signals = {"관계": "https://arxiv.org/html/" + citation_source, "채택": adoption, "적합성": guide}
-        if venue:
-            signals["검증"] = venue
-        rows.append(dict(id=ident, date=year, title=title, role=role, summary=summary,
-                         reason=reason, signals=signals, url=paper_link(ident),
-                         related=related, evidence={"implication": {"summary": reason, "source": "논문"}}, excerpt=""))
-    return [row for row in rows if eligible(row["signals"])]
 
 
 def request_json(path, params):
@@ -129,78 +90,93 @@ def openreview(title):
 
 
 def discover(term, taught, fetch, diagrams):
-    if re.search(NORMALIZATION, term, re.I):
-        curated_rows = curated(SEED)
-    elif re.search(r"\b(?:mla|gqa|mqa)\b|multi.head latent attention|kv[ -]?cache|grouped.query attention",
-                   term, re.I):
-        curated_rows = curated(CACHE_SEED)
-    else:
-        curated_rows = []
-    error = ""
+    status = []
+    source = "arXiv"
     try:
         candidates = fetch(term)
-        anchors = [item["id"] for item in curated_rows[-2:]] if curated_rows else [
-            paper[2].split("v")[0] for paper in sorted(candidates, key=lambda row: row[0])[:1]]
-        anchors = [ident for ident in anchors if re.fullmatch(r"\d{4}\.\d{4,5}", ident)]
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            graphs = list(pool.map(lambda anchor: citation_graph(anchor, candidates), anchors))
-    except (OSError, ValueError, AttributeError, TypeError):
-        candidates, anchors, graphs = [], [], []
-        error = "외부 근거 서비스를 조회하지 못했습니다."
-    by_id = {row[2].split("v")[0]: row for row in candidates}
-    selected = set(item["id"] for item in curated_rows)
-    possible = []
+    except (OSError, ValueError, ET.ParseError):
+        candidates = []
+    if not candidates:
+        source = "DataCite · arXiv DOI"
+        try:
+            candidates = search_datacite(term)
+        except (OSError, ValueError, KeyError, TypeError):
+            return [], [], "논문 검색 서비스에 연결하지 못했습니다. 잠시 뒤 다시 탐색해 주세요."
+    if not candidates:
+        return [], [], "검색 결과가 없습니다. 영문 약어나 관련 용어로 다시 검색해 보세요."
+
+    by_id = {re.sub(r"v\d+$", "", row[2]): row for row in reversed(candidates)}
+    # Rank anchors by concept in title, then age. Failure of one anchor preserves the others.
+    anchor_order = sorted(by_id, key=lambda ident: (
+        term.casefold() not in by_id[ident][1].casefold(), by_id[ident][0]))
+    anchors = [ident for ident in anchor_order if re.fullmatch(r"\d{4}\.\d{4,5}", ident)][:2]
+    graphs = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = {anchor: pool.submit(citation_graph, anchor, candidates) for anchor in anchors}
+        for anchor, future in futures.items():
+            try:
+                graphs[anchor] = future.result()
+            except (OSError, ValueError, AttributeError, TypeError):
+                status.append("일부 인용 관계를 조회하지 못했습니다.")
+
+    options = {}
     cutoff = datetime.date.today().year - 1
-    for anchor, citations in zip(anchors, graphs):
+    guide = GUIDES.get(term.casefold())
+    for anchor, citations in graphs.items():
         for edge in citations:
             if not isinstance(edge, dict):
                 continue
             paper = edge.get("citingPaper") or {}
-            if not paper.get("paperId"):
-                continue
             ident = (paper.get("externalIds") or {}).get("ArXiv")
-            if ident is None or ident not in by_id or ident in selected:
+            if ident not in by_id or ident in options or not paper.get("paperId"):
                 continue
             if not set(edge.get("intents") or []) & {"methodology", "result"}:
                 continue
             venue = paper.get("publicationVenue") or {}
-            recognized = re.search(r"\b(ICLR|NeurIPS|ICML|ACL|EMNLP|CVPR|ICCV|AAAI|JMLR)\b|"
-                                   r"International Conference on (Learning Representations|Machine Learning)",
-                                   " ".join(venue.get("alternate_names") or []) + " " +
-                                   (venue.get("name") or ""), re.I)
-            date, title, version, abstract = by_id[ident]
-            signals = {"관계": f"https://www.semanticscholar.org/paper/{paper['paperId']}"}
+            recognized = re.search(
+                r"\b(ICLR|NeurIPS|ICML|ACL|EMNLP|CVPR|ICCV|AAAI|JMLR)\b|"
+                r"International Conference on (Learning Representations|Machine Learning)",
+                " ".join(venue.get("alternate_names") or []) + " " + (venue.get("name") or ""), re.I)
+            link = "https://www.semanticscholar.org/paper/" + urllib.parse.quote(paper["paperId"], safe="")
+            signals = {"관계": link}
             if recognized and set(paper.get("publicationTypes") or []) & {"Conference", "JournalArticle"}:
-                signals["검증"] = signals["관계"]
-            # The uploaded teaching material supplies the prerequisite for this paper.
-            guide = GUIDES.get(term.casefold())
-            if abstract and (guide or (taught and term.casefold() in taught.casefold())):
-                signals["적합성"] = guide or paper_link(version)
+                signals["검증"] = link
+            if guide or (taught and term.casefold() in taught.casefold()):
+                signals["적합성"] = guide or ("https://arxiv.org/abs/" + by_id[ident][2])
             if "적합성" not in signals:
                 continue
-            selected.add(ident)
-            possible.append(dict(id=ident, date=date, title=title, role="최전선" if (paper.get("year") or 0) >= cutoff else "전환점",
-                             signals=signals, related=anchor, url=paper_link(version), excerpt=abstract,
-                             context=(edge.get("contexts") or [""])[0][:650], paper=by_id[ident]))
-    possible.sort(key=lambda card: card["date"], reverse=True)
-    possible = possible[:6]
+            role = "최전선" if (paper.get("year") or 0) >= cutoff else "전환점"
+            options[ident] = dict(role=role, signals=signals, related=anchor,
+                                  context=(edge.get("contexts") or [""])[0][:650])
+
+    shortlist = sorted(options, key=lambda ident: by_id[ident][0], reverse=True)[:6]
+    unchecked = [ident for ident in shortlist if "검증" not in options[ident]["signals"]]
     with ThreadPoolExecutor(max_workers=3) as pool:
-        reviews = list(pool.map(lambda item: openreview(item["title"]), possible))
-    live = []
-    for item, review in zip(possible, reviews):
-        if review:
-            item["signals"]["검증"] = review
-        if eligible(item["signals"]):
-            live.append(item)
-    live = live[:6-len(curated_rows)]
-    for item, facts in zip(live, diagrams([item["paper"] for item in live])):
-        quotes = [facts[k]["quote"] for k in ("method", "result") if k in facts]
-        item["summary"] = quotes[0] if quotes else item["excerpt"][:420]
-        item["reason"] = item.pop("context") or (quotes[-1] if len(quotes) > 1 else "")
-        item["evidence"] = facts
-        del item["paper"]
-    cards = sorted(curated_rows + live, key=lambda card: (ROLES.index(card["role"]), card["date"]))
-    return cards, error or ("검증 기준을 통과한 자료가 부족합니다." if len(cards) < 4 else "")
+        reviews = pool.map(lambda ident: openreview(by_id[ident][1]), unchecked)
+        for ident, review in zip(unchecked, reviews):
+            if review:
+                options[ident]["signals"]["검증"] = review
+    eligible_ids = [ident for ident in shortlist if eligible(options[ident]["signals"])]
+    eligible_ids.sort(key=lambda ident: (ROLES.index(options[ident]["role"]), by_id[ident][0]))
+    reading_ids = [ident for ident in by_id if ident not in eligible_ids]
+    selected = eligible_ids + reading_ids[:max(0, 4-len(eligible_ids))]
+    facts_by_id = dict(zip(selected, diagrams([by_id[ident] for ident in selected])))
+    cards, reading = [], []
+    for ident in selected:
+        date, title, version, abstract = by_id[ident]
+        facts = facts_by_id[ident]
+        verified = ident in eligible_ids
+        metadata = options[ident] if verified else {}
+        takeaway = next((facts[key]["quote"] for key in ("result", "method", "implication")
+                         if key in facts), abstract.split(". ", 1)[0])
+        card = dict(id=ident, date=date, title=title, role=metadata.get("role", "탐색 자료"),
+                    related=metadata.get("related"), signals=metadata.get("signals", {}),
+                    reason=metadata.get("context", ""), url="https://arxiv.org/abs/" + version,
+                    summary=takeaway, excerpt=abstract, evidence=facts, search_source=source)
+        (cards if verified else reading).append(card)
+    if len(cards) < 4:
+        status.append("인용·검증 기준을 충족한 자료만 타임라인에 표시합니다.")
+    return cards, reading, " ".join(dict.fromkeys(status))
 
 
 def lecture_index(text, find_concepts):

@@ -2,68 +2,114 @@
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>diffin · 연구 노트</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#fafbf8;color:#202e29;font:15px/1.7 system-ui,sans-serif;display:grid;grid-template-columns:260px 1fr;min-height:100vh;word-break:keep-all;overflow-wrap:anywhere}
-aside{background:#eaf0ea;padding:26px 20px}b.logo{font:bold 32px Georgia;letter-spacing:-2px}b.logo:before{content:'✳';color:#208863;margin-right:9px}
-button,input,textarea{font:inherit;border:1px solid #d7e0d9;border-radius:10px;padding:10px 14px;background:white;color:inherit;max-width:100%}button{cursor:pointer;font-weight:600}button:hover{border-color:#299a76}button:disabled{opacity:.5}.green{background:#126749;color:white;border-color:transparent}
-aside button{width:100%;margin-top:8px;text-align:left;background:transparent;border-color:transparent}.active{background:white}aside .green{text-align:center;margin:30px 0}
-main{width:min(870px,100%);margin:0 auto;padding:38px 5%;min-width:0}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-small,label{display:block;color:#60736a;font-size:13px}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1.5px;line-height:1.3;margin:14px 0 24px}h2{font-size:19px}article{padding:24px;border:1px solid #dee6df;border-radius:18px;background:white;margin:16px 0}input,textarea{display:block;width:100%;margin:6px 0 16px}textarea{resize:vertical}label{flex:1;min-width:120px}
-a,summary{color:#136449;font-weight:600;cursor:pointer}.bubble{background:#dff3e8;padding:12px 18px;border-radius:16px 16px 2px 16px;margin:32px 0 10px auto;width:fit-content;max-width:90%}
-pre{font:inherit;white-space:pre-wrap}details{margin:12px 0}#chat{position:sticky;bottom:8px;box-shadow:0 6px 24px #10392b12;background:white;border:1px solid #cadad0;border-radius:16px;padding:14px}#chat textarea,#chat input{border:0;margin:0;padding:6px}#chat input{flex:1;min-width:140px}.path{color:#157353;font-weight:600;margin:12px 0}#msg{color:#9a5018;position:sticky;top:0;background:#fafbf8;z-index:1}
-@media(max-width:700px){body{display:block}aside{padding:12px 5%}aside .green{width:auto;float:right;margin:0}nav{display:flex;overflow:auto;clear:both}nav button{min-width:150px}main{padding-top:20px}article{padding:16px}}
-.upload{display:block;position:relative;text-align:center;padding:34px 10px;border:2px dashed #9ebdaf;border-radius:14px;background:#f3f9f5;color:#126749;font-size:17px;font-weight:600;margin:18px 0;cursor:pointer}
-.upload input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%;margin:0}
-.upload:focus-within{outline:2px solid #126749}
-.upload.over{background:#def4e5;border:2px solid #126749}
-.paper{border-top:1px solid #d7e0d9;margin-top:22px;padding-top:20px}
-.paper h3{line-height:1.45;margin:8px 0 18px}
-.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.flow>div{position:relative;background:#f2f5f4;padding:14px;border-radius:12px;font-size:14px;word-break:normal}
-.flow>div:last-child{background:#e4f4eb}
-.flow>div+div:before{content:'→';color:#126749;position:absolute;left:-16px;top:14px}
-.flow p{margin-bottom:0}
-.paper footer details{flex:1;min-width:0}
-@media(max-width:1050px){.flow{grid-template-columns:1fr}.flow>div+div:before{content:'↓';top:-22px;left:18px}}
-.report{border-collapse:collapse;width:100%;margin:24px 0 14px;font-size:14px;table-layout:fixed}
-.report caption{text-align:left;font-size:17px;font-weight:700;padding-bottom:10px}
-.report td,.report th{text-align:left;vertical-align:top;border-block:1px solid #dce6df;padding:13px;overflow-wrap:anywhere}
-.report td{word-break:normal}
-.report th{background:#f1f6f3;width:108px;color:#15543d}
-.report th small{font-weight:400}
-.report mark{background:#fff0bb;color:#64490d;font-weight:700;padding:1px 3px;border-radius:4px}
-.digest{border-left:3px solid #268561;padding-left:16px;word-break:normal}
-@media(max-width:600px){.report th{width:76px}.report th,.report td{padding:9px 6px}}
-.timeline{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
-.timeline button{text-align:left}
-.timeline button[aria-pressed="true"]{background:#15543d;color:white}
-.timeline button[aria-pressed="true"] small{color:#e2f2e8}
-.badges{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
-.badges a{border:1px solid #cbded3;border-radius:999px;padding:3px 10px}
-.change-card details{border-top:1px solid #dce6df;padding-top:10px}
+:root{font:15px/1.6 system-ui,sans-serif;color:#211a31;background:#faf8fd;--line:#e5deee;--muted:#645675;--violet:#5334a3}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;display:grid;grid-template-columns:218px minmax(0,1fr);min-height:100vh;overflow-wrap:anywhere}
+aside{background:#241a36;color:#fff;padding:26px 16px}
+.logo{display:block;font-size:30px;font-weight:850;letter-spacing:-.08em;margin:0 10px 23px}
+.logo::before{content:'✳';display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;background:#dfd3ff;color:#39206e;margin-right:9px;font-size:17px}
+aside small{color:#d6c9ea}
+aside button{display:block;color:#fff;width:100%;margin:6px 0;text-align:left;background:transparent;border-color:transparent}
+aside button:hover,aside button.active{background:#46385a;color:white}
+aside .green{background:#dfd3ff;color:#25163f;margin-bottom:24px}
+main{width:min(1060px,100%);margin:auto;padding:26px 5% 60px;align-self:start;min-width:0}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.12;letter-spacing:-.065em;margin:8px 0 14px}
+h2{font-size:22px;letter-spacing:-.035em}
+h3{font-size:17px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+small,label{display:block;color:var(--muted);font-size:13px}
+label{flex:1;min-width:120px}
+button,input,textarea,select{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 12px;max-width:100%}
+button{font-weight:650;cursor:pointer}
+button:hover{border-color:#8c70d4}
+button:disabled{opacity:.5;cursor:default}
+.green{background:var(--violet);border-color:transparent;color:white}
+:focus-visible{outline:3px solid #9672e4;outline-offset:3px}
+input,textarea{display:block;width:100%;margin:6px 0 10px}
+textarea{resize:vertical}
+a,summary{color:#493095;font-weight:650}
+summary{cursor:pointer}
+article{background:white;border:1px solid var(--line);border-radius:18px;padding:19px;margin:15px 0}
+.entry,.card-cover{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(125deg,#302047,#593b82);color:white;padding:clamp(20px,4vw,38px)}
+.entry{border-radius:22px;margin-bottom:16px}
+.entry::after,.card-cover::after{content:'';position:absolute;z-index:-1;inset:0;pointer-events:none;background:radial-gradient(circle at center,#c3aeff88 0 1px,transparent 2px) 0 0/13px 13px;mask-image:linear-gradient(90deg,transparent 62%,#000)}
+.entry p{color:#eee4fc}
+.setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.entry-option,.upload{display:block;position:relative;border:1px solid #d9c8f5;border-radius:12px;padding:16px;background:#f2eaff;color:#3a225e;font-weight:700;text-align:left;cursor:pointer}
+.entry-option strong,.upload strong{display:block;font-size:16px}
+.upload{border-style:dashed;background:#fbf8ff}
+.upload input{position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
+.upload:focus-within,.upload.over{outline:2px solid #8a60de;background:#f1eaff}
+#paste,#registered{margin-top:14px}
 #concepts button{margin:4px}
+#review footer{margin-top:14px}
+#notes>header{padding-bottom:10px;border-bottom:1px solid var(--line)}
+#msg:not(:empty){background:#ede6fb;color:#392268;border-radius:9px;padding:8px 10px;margin-bottom:12px}
+.research{padding:0;border:0;background:none}
+.research>header{margin-bottom:11px}
+.research-note{margin:10px 0;color:var(--muted);font-size:13px}
+.reading-tabs,.pager,.carousel{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.reading-tabs{margin:12px 0}
+[aria-pressed="true"]{background:#eae0ff;border-color:#b095ed;color:#352065}
+.carousel{justify-content:space-between;margin-top:12px}
+.pager button{min-width:36px;padding:5px 8px}.pager small{font-size:11px}
+.paper-card{border:1px solid var(--line);border-radius:22px;overflow:hidden;background:white;box-shadow:0 13px 30px #39235b13}
+.paper-card[data-tone="1"] .card-cover{background:linear-gradient(125deg,#192e49,#325e79)}
+.paper-card[data-tone="2"] .card-cover{background:linear-gradient(125deg,#3c234a,#7d416b)}
+.card-metadata{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:#f3ecff}
+.card-metadata span:first-child{background:#fff2;border:1px solid #ffffff55;border-radius:999px;padding:2px 9px}
+.paper-title{font-size:14px;line-height:1.45;color:#efe6fa;margin:10px 0}
+.takeaway{font-size:clamp(19px,2.8vw,29px);line-height:1.34;font-weight:750;letter-spacing:-.032em;max-width:66ch}
+.card-body{padding:clamp(15px,3vw,24px)}
+.fact-grid,.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.fact,.flow>div{padding:12px;border-radius:12px;background:#f3edfc;border:1px solid #e9dff6;min-width:0}
+.fact:nth-child(2){background:#edf4ff;border-color:#dfeafd}
+.fact:nth-child(3){background:#f7edf4;border-color:#efdeec}
+.fact p{font-size:14px;margin:4px 0}
+.fact details summary{font-size:12px}
+.card-body>details{border-top:1px solid var(--line);padding:9px 0}
+.card-body footer{margin-top:10px}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.badges a{border:1px solid #dfd2f3;border-radius:999px;padding:3px 10px;text-decoration:none;font-size:13px}
+.report{border-collapse:collapse;width:100%;margin:14px 0;table-layout:fixed;font-size:14px}
+.report caption{text-align:left;font-weight:700}
+.report td,.report th{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:9px}
+.report th{background:#f4effb;width:100px}
+mark{background:#fff0bd;color:#513602;font-weight:700;border-radius:4px;padding:0 3px}
+.digest{border-left:3px solid #9069db;padding-left:12px}
+.bubble{background:#eee4ff;padding:9px 15px;border-radius:16px;margin:12px 0 0 auto;width:fit-content;max-width:95%}
+pre{font:inherit;white-space:pre-wrap}
+#chat{background:white;border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:18px}
+#chat textarea{border:0;margin:0;padding:6px}
+#chat footer{justify-content:flex-end}
+.paper{border-top:1px solid var(--line);margin-top:15px;padding-top:15px}
+@media(max-width:760px){body{display:block}aside{padding:12px 5%}aside .logo{display:inline-block;margin:0 0 8px}aside #new{width:auto;float:right;margin:0}aside nav{display:flex;overflow:auto;clear:both}aside nav button{min-width:125px}main{padding-top:20px}}
+@media(max-width:540px){.setup-grid,.fact-grid,.flow{grid-template-columns:1fr}.report th{width:78px}.report th,.report td{padding:7px}}
 </style>
 <aside><b class="logo">diffin</b><button class="green" id="new">＋ 새 세션</button><small>내 학습 세션</small><nav></nav></aside>
 <main>
 <div id="msg" role="status"></div>
 <section id="setup">
-<small>RESEARCH NOTEBOOK</small>
-<h1>강의에서 시작하는 연구 탐색</h1>
+<div class="entry"><h1>궁금한 개념을<br>논문으로 이어 보세요.</h1><p>논문의 핵심과 연구 흐름을 한 장씩 살펴보세요.</p></div>
 <form id="create"><article>
-<header><h2>자료 또는 키워드로 탐색</h2><button type="button" id="demo">BatchNorm 예시</button></header>
-<button type="button" id="keyword">키워드로 바로 탐색</button>
-<label id="registered" hidden>저장된 강의 사용 <select id="saved-lecture"><option value="">강의 세션 선택</option></select></label>
-<small>자료를 선택하고 과목, 챕터, 소주제를 직접 입력하세요.</small>
-<label class="upload">↑　PDF 선택 또는 여기로 끌어 놓기
-<input type="file" accept=".pdf,.txt,.md" id="file">
+<h2>연구 주제 찾기</h2>
+<div class="setup-grid">
+<button type="button" class="entry-option" id="keyword"><strong>키워드로 탐색 →</strong><small>궁금한 개념을 직접 입력</small></button>
+<label class="upload"><strong>강의 파일 끌어 놓기 또는 선택</strong>
+<input type="file" aria-label="강의 자료 선택" accept=".pdf,.txt,.md" id="file">
 <small>텍스트 PDF · TXT · MD　최대 10MB</small></label>
+</div>
+<label id="registered" hidden>저장된 강의 사용 <select id="saved-lecture"><option value="">강의 세션 선택</option></select></label>
 <details id="paste"><summary>텍스트로 입력하기</summary>
 <textarea name="lecture" rows="6" placeholder="강의 내용을 붙여 넣으세요."></textarea>
 </details>
 </article>
 <article id="review" hidden>
 <div id="concepts" aria-live="polite"></div>
-<h2>02　연구 주제 입력</h2>
-<div class="row"><label>과목<input name="course" placeholder="인공지능" maxlength="100"></label><label>챕터<input name="chapter" placeholder="MLSys" maxlength="100"></label><label>소주제<input name="topic" placeholder="KV Cache Quantization" maxlength="100" required></label></div>
+<h2>연구 주제 입력</h2>
+<div class="row"><label>과목<input name="course" placeholder="인공지능" maxlength="100"></label><label>챕터<input name="chapter" placeholder="챕터 이름" maxlength="100"></label><label>소주제<input name="topic" placeholder="찾아볼 개념" maxlength="100" required></label></div>
 <small>인용 관계와 검증·채택·학습 적합성 근거를 확인해 연구 흐름을 구성합니다.</small>
 <footer><button class="green">최신 연구 동향 탐색</button></footer>
 </article></form></section>
@@ -135,27 +181,60 @@ function sourceUrl(value){
    return url.protocol==='https:'?encodeURI(url.href).replaceAll('"','%22'):'#'
  }catch{return '#'}
 }
+const stages=[['problem','연구 문제'],['method','핵심 접근'],['result','주요 결과']]
+const activeDecks=new Map()
+function compact(value,length){
+ if(value.length<=length)return value
+ const slice=value.slice(0,length)
+ const cut=slice.lastIndexOf(' ')
+ return (cut>length*.62?slice.slice(0,cut):slice)+'…'
+}
+function fact(row,label){
+ if(!row)return ''
+ const full=row.summary||row.quote||''
+ const short=compact(full,180)
+ const more=(row.quote!==short&&row.quote)||(short!==full?full:'')
+ return `<section class="fact"><h3>${esc(label)}</h3><p>${esc(short)}</p>
+ ${more?`<details><summary>${row.source?esc(row.source)+' 보기':'자세히'}</summary><p>${esc(more)}</p></details>`:''}</section>`
+}
 function timeline(result,index){
- if(!result.cards.length)return `<p>${esc(result.status)}</p>`
- const selected=selectedCards.get(index)||result.cards[0].id
- const card=result.cards.find(c=>c.id===selected)||result.cards[0]
- const badges=Object.entries(card.signals).map(([label,url])=>
+ const verified=result.cards
+ const reading=result.reading_cards||[]
+ if(!verified.length&&!reading.length)return `<article><p>${esc(result.status||'아직 표시할 연구 자료가 없습니다.')}</p></article>`
+ const deck=activeDecks.get(index)||(verified.length?'verified':'reading')
+ const cards=((deck==='verified'&&verified.length)||!reading.length)?verified:reading
+ const selected=selectedCards.get(index)
+ const position=Math.max(0,cards.findIndex(c=>c.id===selected))
+ const card=cards[position]
+ const facts=card.evidence||{}
+ const badges=Object.entries(card.signals||{}).map(([label,url])=>
    `<a href="${sourceUrl(url)}" target="_blank" rel="noopener">${esc(label)} 근거 ↗</a>`).join('')
- return `<nav class="timeline" aria-label="연구 타임라인">${result.cards.map(c=>
-   `<button data-turn="${index}" data-node="${esc(c.id)}" aria-pressed="${c.id===card.id}"><small>${esc(c.role)} · ${esc(c.date)}</small>${esc(c.title)}</button>`).join('')}</nav>
- <section class="change-card">
- <h3>${esc(card.summary)}</h3>
- <details><summary>왜 바뀌었나?</summary><p>${esc(card.reason||'확인된 해설이 없습니다.')}</p>
- ${result.page?`<small>출발점은 강의 ${result.page}쪽입니다.</small>`:''}</details>
- <details><summary>흐름 속 어디인가?</summary><p>${esc(card.role)} · ${esc(card.date)}</p>
- <a href="https://arxiv.org/abs/${encodeURIComponent(card.related)}" target="_blank" rel="noopener">연결된 연구 ↗</a></details>
- <details><summary>어떤 근거가 있나?</summary><div class="badges">${badges}</div>
- ${report(card.evidence,card.excerpt)}
- ${card.signals['검증']?.startsWith('https://openreview.net/')?`<p><a href="${sourceUrl(card.signals['검증'])}" target="_blank" rel="noopener">OpenReview 심사 의견 ↗</a></p>`:''}
- <a href="${sourceUrl(card.url)}" target="_blank" rel="noopener">논문 원문 ↗</a>
- · <a href="https://www.alphaxiv.org/abs/${encodeURIComponent(card.id)}" target="_blank" rel="noopener">alphaXiv ↗</a></details>
- <button type="button" data-card-question="${esc(card.id)}">이 카드에 질문하기</button>
- </section>${result.status?`<small>${esc(result.status)}</small>`:''}`
+ const blocks=stages.map(([key,label])=>fact(facts[key],label)).join('')
+ const summary=compact(card.summary,240)
+ return `<div class="reading-tabs" aria-label="연구 자료 분류">
+ ${verified.length?`<button data-turn="${index}" data-deck="verified" aria-pressed="${cards===verified}">근거 확인 · ${verified.length}</button>`:''}
+ ${reading.length?`<button data-turn="${index}" data-deck="reading" aria-pressed="${cards===reading}">추가 확인 필요 · ${reading.length}</button>`:''}
+ </div><section class="paper-card" data-tone="${position%3}" aria-label="논문 요약 카드">
+ <div class="card-cover">
+ <div class="card-metadata"><span>${esc(card.role)}</span><time>${esc(card.date)}</time>${card.search_source?`<span>${esc(card.search_source)}</span>`:''}</div>
+ <p class="paper-title">${esc(card.title)}</p>
+ <h3 class="takeaway">${esc(summary||'초록에서 핵심 내용을 확인하세요.')}</h3>
+ </div><div class="card-body">
+ ${blocks?`<div class="fact-grid">${blocks}</div>`:''}
+ ${card.reason?`<details><summary>앞선 연구와 어떻게 연결되나?</summary><p>${esc(card.reason)}</p></details>`:''}
+ <details><summary>실험과 한계</summary>${report(facts,card.excerpt||'')}</details>
+ <details><summary>초록과 출처</summary>${badges?'<div class="badges">'+badges+'</div>':'<p>인용과 검증 기준은 추가 확인이 필요합니다.</p>'}
+ ${card.excerpt?`<p>${esc(card.excerpt)}</p>`:''}
+ ${card.related?`<p><a href="https://arxiv.org/abs/${encodeURIComponent(card.related)}" target="_blank" rel="noopener">연결된 연구 ↗</a></p>`:''}
+ <p><a href="https://www.alphaxiv.org/abs/${encodeURIComponent(card.id)}" target="_blank" rel="noopener">alphaXiv ↗</a></p></details>
+ <footer><button type="button" data-card-question="${esc(card.id)}">이 카드에 질문하기</button>
+ <a href="${sourceUrl(card.url)}" target="_blank" rel="noopener">논문 원문 ↗</a></footer>
+ </div></section>
+ ${cards.length>1?`<nav class="carousel" aria-label="논문 카드 이동">
+ <button data-turn="${index}" data-node="${position>0?esc(cards[position-1].id):''}" ${position===0?'disabled':''} aria-label="이전 논문">←</button>
+ <div class="pager">${cards.map((c,i)=>`<button data-turn="${index}" data-node="${esc(c.id)}" aria-label="논문 ${i+1}" aria-pressed="${c.id===card.id}">${cards===verified?`<small>${esc(c.date)}</small>${esc(c.role)}`:i+1}</button>`).join('')}</div>
+ <button data-turn="${index}" data-node="${position<cards.length-1?esc(cards[position+1].id):''}" ${position===cards.length-1?'disabled':''} aria-label="다음 논문">→</button></nav>`:''}
+ ${result.status?`<p class="research-note">${esc(result.status)}</p>`:''}`
 }
 function render(){
  const {sessions,id,turns,lectures=[]}=state
@@ -169,14 +248,22 @@ function render(){
  const [,c,h,t]=sessions.find(x=>x[0]===id)
  $('#course').textContent=c+' / '+h
  $('#topic').textContent=t
- const latestTimeline=turns.findLastIndex(([,r])=>Array.isArray(r.cards))
- const activeCard=latestTimeline<0?null:selectedCards.get(latestTimeline)||turns[latestTimeline][1].cards[0]?.id
+ const searches=turns.filter(([,r])=>Array.isArray(r.cards))
+ const latestResult=searches.findLast(([,r])=>r.cards.length||r.reading_cards?.length)||searches.at(-1)
+ const latestTimeline=latestResult?turns.indexOf(latestResult):-1
+ const available=latestResult?[...latestResult[1].cards,...(latestResult[1].reading_cards||[])]:[]
+ const activeCard=available.find(c=>c.id===selectedCards.get(latestTimeline))?.id||available[0]?.id
  chat.dataset.card=activeCard||''
  chat.querySelector('input[name=term]').hidden=latestTimeline>=0
  chat.querySelector('button').disabled=latestTimeline>=0&&!activeCard
  chat.question.placeholder=activeCard?'선택한 변화 카드에 질문하세요.':'강의에서 더 알아보고 싶은 내용을 질문하세요.'
  $('#thread').innerHTML=turns.map(([q,r],i)=>{
- if(r.cards)return `<article><header><h2>연구 변화 타임라인</h2><button data-refresh="${i}">다시 탐색</button></header>${timeline(r,i)}</article>`
+ if(r.cards){
+   if(i!==latestTimeline)return ''
+   return `<article class="research"><header><h2>연구 카드</h2><button data-refresh="${i}">다시 탐색</button></header>
+   ${r.answer&&r.answer!=='변화 카드를 선택해 학습을 시작하세요.'&&(r.cards.length||r.reading_cards?.length)?`<details><summary>연구 종합 요약</summary><p>${esc(r.answer)}</p></details>`:''}
+   ${timeline(r,i)}</article>`
+ }
  if(r.card)return `<div class="bubble">${esc(q)}</div><article><h2>${esc(r.status)}</h2><pre>${esc(r.answer)}</pre><a href="${sourceUrl(r.source)}" target="_blank" rel="noopener">논문 원문 ↗</a></article>`
  return`<div class="bubble">${esc(q)}</div><article>
  <small>✳ diffin · ${esc(r.mode)}</small><div class="path">${r.path.map(esc).join(' → ')}</div>
@@ -211,11 +298,14 @@ async function run(data){
  render()
  $('#msg').textContent=''
  chat.reset()
- if(['ask','explore','create'].includes(data.action))window.scrollTo(0,$('#thread article:last-child').getBoundingClientRect().top+scrollY-70)
+ if(['ask','explore','create'].includes(data.action)){
+   const target=data.action==='create'||(data.action==='explore'&&!data.card)?$('.research'):$('#thread article:last-child')
+   target?.scrollIntoView({block:'start'})
+ }
  else window.scrollTo(0,0)
  }catch(e){$('#msg').textContent=e.message}finally{busy=false;create.inert=false}
 }
-$('#new').onclick=()=>{if(!busy){state.id=null;selectedCards.clear();create.reset();clearReview();render();$('#msg').textContent=''}}
+$('#new').onclick=()=>{if(!busy){state.id=null;selectedCards.clear();activeDecks.clear();create.reset();clearReview();render();$('#msg').textContent=''}}
 const cloud=false
 const fileInput=$('#file'), review=$('#review')
 let selectedFile=null
@@ -349,10 +439,6 @@ $('#keyword').onclick=()=>{
  review.hidden=false
  create.topic.focus()
 }
-$('#demo').onclick=()=>{
- $('#keyword').click()
- create.topic.value='BatchNorm'
-}
 create.topic.oninput=()=>{
  selectedPage=null
  $('#concepts').querySelectorAll('button').forEach(b=>b.classList.remove('green'))
@@ -376,12 +462,21 @@ document.onclick=e=>{
  const b=e.target.closest('button')
  if(!b)return
  if(busy)return
- if(b.dataset.id){selectedCards.clear();run({id:Number(b.dataset.id)})}
+ if(b.dataset.id){selectedCards.clear();activeDecks.clear();run({id:Number(b.dataset.id)})}
+ if(b.dataset.deck){
+   const index=Number(b.dataset.turn)
+   activeDecks.set(index,b.dataset.deck)
+   const result=state.turns[index][1]
+   const first=(b.dataset.deck==='verified'?result.cards:result.reading_cards)?.[0]
+   if(first)selectedCards.set(index,first.id)
+   render()
+   document.querySelector('.reading-tabs [aria-pressed=true]')?.focus()
+ }
  if(b.dataset.node){
    const index=Number(b.dataset.turn)
    selectedCards.set(index,b.dataset.node)
    render()
-   document.querySelector('[data-turn="'+index+'"][aria-pressed=true]')?.focus()
+   document.querySelector('.pager [data-turn="'+index+'"][aria-pressed=true]')?.focus()
  }
  if(b.dataset.cardQuestion){
    chat.dataset.card=b.dataset.cardQuestion
@@ -394,8 +489,9 @@ document.onclick=e=>{
 }
 $('#download').onclick=()=>{
  const a=document.createElement('a')
- const md=state.turns.map(([q,r])=>['## '+q,r.path.join(' → '),digest(r),r.status,...(r.cards||[]).map(c=>[
+ const md=state.turns.map(([q,r])=>['## '+q,r.path.join(' → '),digest(r),r.status,...[...(r.cards||[]),...(r.reading_cards||[])].map(c=>[
    '### '+c.role+' · '+c.title,c.summary,c.reason,'[논문]('+c.url+')',
+   ...Object.entries(c.evidence||{}).map(([key,row])=>'- '+(categories[key]||stages.find(stage=>stage[0]===key)?.[1]||key)+' — '+(row.summary||row.quote)),
    ...Object.entries(c.signals).map(([signal,url])=>'['+signal+']('+url+')')
  ].join('\n\n')),...[...r.papers,...r.reading].map(([d,t,i,s],n)=>[
    d+' ['+t+'](https://arxiv.org/abs/'+i+')',

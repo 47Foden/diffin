@@ -35,7 +35,7 @@ class Paragraphs(HTMLParser):
 
 @lru_cache(maxsize=96)
 def body(ident):
-    if not re.fullmatch(r"\d{4}\.\d{4,5}v\d+", ident):
+    if not re.fullmatch(r"\d{4}\.\d{4,5}(?:v\d+)?", ident):
         return []
     with urllib.request.urlopen("https://arxiv.org/html/" + ident, timeout=5) as response:
         parser = Paragraphs()
@@ -72,8 +72,8 @@ def diagram(paper):
         if key in {"result", "measurement", "setup", "baseline", "implication"}:
             candidates = [(s, src) for s, src in candidates
                           if not re.search(r"\[\d+(?:, *\d+)*\]|et al\.", s)]
-        if key == "problem" and not candidates and sentences:
-            candidates = sentences[:1]
+        if key == "problem" and not candidates:
+            candidates = [(s, src) for s, src in sentences if not re.search(PATTERNS["method"] + "|" + PATTERNS["result"], s, re.I)][:1]
         if key == "result":
             candidates.sort(key=lambda x: (
                 not bool(re.search(r"\d\s*(?:%|×|x\b|-point)", x[0])),

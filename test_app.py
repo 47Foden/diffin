@@ -141,24 +141,43 @@ class EvolutionTests(unittest.TestCase):
         self.assertFalse(eligible({"관계": 1, "검증": 1}))
         self.assertTrue(eligible({"관계": 1, "채택": 1, "적합성": 1}))
 
-    def test_curated_timeline_and_card_question_with_search_offline(self):
+    def test_fallback_papers_keep_summaries_and_allow_card_questions(self):
         from api.research import dispatch
-        labels = ["AI", "Normalization", "BatchNorm"]
-        lecture = "Introduction\fBatchNorm and LayerNorm"
-        prepared = dispatch(dict(action="prepare", lecture=lecture))
-        self.assertEqual(prepared["pages"], [{"page":2,"concepts":["BatchNorm","LayerNorm"]}])
-        with patch("app.fetch", side_effect=OSError):
+        labels = ["AI", "Quantization", "GPTQ"]
+        lecture = "Introduction\fGPTQ"
+        paper = ["2022-10", "GPTQ", "2210.17323",
+                 "We propose an efficient quantization method. Experiments show a 20% speedup."]
+        with patch.dict(app.os.environ, OPENAI_API_KEY=""), patch("app.fetch", side_effect=OSError), \
+                patch("evolution.search_datacite", return_value=[paper]), \
+                patch("evolution.citation_graph", side_effect=OSError), \
+                patch("insights.body", return_value=[]):
             _, result = dispatch(dict(action="explore", labels=labels, lecture=lecture,
                                       page=2, question="연구 흐름"))
-        self.assertEqual(result["page"], 2)
-        self.assertEqual(len(result["cards"]), 5)
-        card = result["cards"][1]
-        with patch.dict(app.os.environ, OPENAI_API_KEY=""), patch("app.fetch") as fetch:
+            self.assertEqual(result["cards"], [])
+            self.assertEqual(result["page"], 2)
+            card = result["reading_cards"][0]
+            self.assertIn("speedup", card["summary"])
+            self.assertIn("quantization", card["evidence"]["method"]["quote"])
             _, answer = dispatch(dict(action="explore", labels=labels, lecture=lecture,
                                       cards=[card], card=card["id"], question="무엇이 달라졌나요?"))
-            fetch.assert_not_called()
-        self.assertEqual(answer["source"], card["url"])
-        self.assertIn(card["summary"], answer["answer"])
+            self.assertEqual(answer["source"], card["url"])
+            self.assertIn(card["summary"], answer["answer"])
+
+    def test_refresh_retains_last_successful_cards_in_one_turn(self):
+        from contextlib import closing
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(app.SCHEMA)
+            sid = app.api(db, dict(action="create", course="AI", chapter="Systems", topic="GPTQ",
+                                   keyword=True))["id"]
+            query = dict(action="explore", id=sid, question="연구 흐름")
+            card = {"id":"2210.17323","date":"","title":"GPTQ","excerpt":"Paper","evidence":{}}
+            with patch.dict(app.os.environ, OPENAI_API_KEY=""), patch("app.discover",
+                    side_effect=[([], [card], ""), ([], [], "조회 실패")]):
+                app.api(db, query)
+                result = app.api(db, dict(query, refresh=True))
+            self.assertEqual(len(result["turns"]), 1)
+            self.assertEqual(result["turns"][0][1]["reading_cards"], [card])
+            self.assertIn("이전 검색 결과", result["turns"][0][1]["status"])
 
     def test_live_papers_without_method_or_result_citation_are_excluded(self):
         from evolution import discover
@@ -167,12 +186,12 @@ class EvolutionTests(unittest.TestCase):
         paper = dict(paperId="abc", externalIds={"ArXiv":"2401.00001"},
                      publicationVenue={"name":"ICML"}, publicationTypes=["Conference"], year=2024)
         with patch("evolution.citation_graph", return_value=[{"citingPaper":paper,"intents":["background"]}]):
-            cards, _ = discover("an unrelated topic", "an unrelated topic",
+            cards, _, _ = discover("an unrelated topic", "an unrelated topic",
                                 lambda _: candidates, lambda papers: [{}]*len(papers))
             self.assertEqual(cards, [])
         with patch("evolution.citation_graph", return_value=[{"citingPaper":paper,"intents":["methodology"]}]), \
                 patch("evolution.openreview", return_value=None):
-            cards, _ = discover("an unrelated topic", "an unrelated topic",
+            cards, _, _ = discover("an unrelated topic", "an unrelated topic",
                                 lambda _: candidates, lambda papers: [{}]*len(papers))
             self.assertEqual(len(cards), 1)
             self.assertEqual(set(cards[0]["signals"]), {"관계","검증","적합성"})
