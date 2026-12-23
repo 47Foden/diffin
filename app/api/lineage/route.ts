@@ -1,4 +1,4 @@
-import { lineage } from "@/lib/semanticScholar";
+import { lineage } from "@/lib/lineage";
 import { Upstream } from "@/lib/http";
 export async function GET(req: Request) {
   const concept = new URL(req.url).searchParams.get("concept")?.trim();

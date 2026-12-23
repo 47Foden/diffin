@@ -1,5 +1,5 @@
 import { collect } from "@/lib/collect";
-import { lineage } from "@/lib/semanticScholar";
+import { lineage } from "@/lib/lineage";
 import { Upstream } from "@/lib/http";
 export async function GET(req: Request) {
   const term = new URL(req.url).searchParams.get("concept")?.trim();

@@ -67,16 +67,6 @@ export async function citations(id: string) {
   await set(k, rows);
   return rows;
 }
-export async function lineage(concept: string) {
-  const k = "lineage-" + concept;
-  const hit = await get<{ seed: Paper; followups: Citation[] }>(k);
-  if (hit) return hit;
-  const seed = (await search(concept))[0];
-  if (!seed) return null;
-  const result = { seed, followups: await citations(seed.id) };
-  await set(k, result);
-  return result;
-}
 import { optional } from "./cache";
 const year = new Date().getFullYear();
 export const findSurvey = (concept: string) =>
