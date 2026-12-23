@@ -14,7 +14,7 @@ function paper(p: Raw): Paper {
     url: p.url || "https://www.semanticscholar.org/paper/" + p.paperId,
   };
 }
-const fields = "title,year,citationCount,abstract";
+const fields = "title,year,citationCount,abstract,venue,url";
 async function s2<T>(path: string): Promise<T[]> {
   const key = process.env.S2_API_KEY;
   const res = await request(
@@ -76,4 +76,26 @@ export async function lineage(concept: string) {
   const result = { seed, followups: await citations(seed.id) };
   await set(k, result);
   return result;
+}
+import { optional } from "./cache";
+const year = new Date().getFullYear();
+export const findSurvey = (concept: string) =>
+  optional<Paper | null>(
+    "survey:" + concept + year,
+    async () =>
+      (await search(concept + " survey")).find(
+        (p) =>
+          p.year >= year - 2 &&
+          p.year <= year &&
+          /survey|review|overview/i.test(p.title),
+      ) || null,
+    null,
+  );
+export function findFrontier(citations: Citation[]) {
+  const score = (p: Paper) => p.citationCount / (year - p.year + 1);
+  return citations
+    .map((c) => c.paper)
+    .filter((p) => p.year >= year - 1 && p.year <= year)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, 3);
 }

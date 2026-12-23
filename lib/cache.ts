@@ -26,3 +26,20 @@ export async function set(key: string, value: unknown) {
   await writeFile(tmp, JSON.stringify(value), { mode: 0o600 });
   await rename(tmp, dest);
 }
+export async function optional<T>(
+  key: string,
+  load: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  try {
+    const k = "aux-" + hash(key),
+      hit = await get<T>(k);
+    if (hit !== null) return hit;
+    const value = await load();
+    if (value != null) await set(k, value);
+    return value;
+  } catch (e) {
+    console.warn(key.split(":")[0], String(e));
+    return fallback;
+  }
+}
