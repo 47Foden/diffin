@@ -132,3 +132,47 @@ class Notebook(unittest.TestCase):
                         "We discuss floating-point reduction order. "
                         "We show that calibration changes the final model."])
         self.assertEqual(rows["result"]["quote"], "We show that calibration changes the final model.")
+
+
+class EvolutionTests(unittest.TestCase):
+    def test_requires_relationship_and_two_other_signals(self):
+        from evolution import eligible
+        self.assertFalse(eligible({"검증": 1, "채택": 1, "적합성": 1}))
+        self.assertFalse(eligible({"관계": 1, "검증": 1}))
+        self.assertTrue(eligible({"관계": 1, "채택": 1, "적합성": 1}))
+
+    def test_curated_timeline_and_card_question_with_search_offline(self):
+        from api.research import dispatch
+        labels = ["AI", "Normalization", "BatchNorm"]
+        lecture = "Introduction\fBatchNorm and LayerNorm"
+        prepared = dispatch(dict(action="prepare", lecture=lecture))
+        self.assertEqual(prepared["pages"], [{"page":2,"concepts":["BatchNorm","LayerNorm"]}])
+        with patch("app.fetch", side_effect=OSError):
+            _, result = dispatch(dict(action="explore", labels=labels, lecture=lecture,
+                                      page=2, question="연구 흐름"))
+        self.assertEqual(result["page"], 2)
+        self.assertEqual(len(result["cards"]), 5)
+        card = result["cards"][1]
+        with patch.dict(app.os.environ, OPENAI_API_KEY=""), patch("app.fetch") as fetch:
+            _, answer = dispatch(dict(action="explore", labels=labels, lecture=lecture,
+                                      cards=[card], card=card["id"], question="무엇이 달라졌나요?"))
+            fetch.assert_not_called()
+        self.assertEqual(answer["source"], card["url"])
+        self.assertIn(card["summary"], answer["answer"])
+
+    def test_live_papers_without_method_or_result_citation_are_excluded(self):
+        from evolution import discover
+        candidates = [["2022-02", "Anchor", "2202.00001v1", "anchor"],
+                      ["2024-01", "Follow-up", "2401.00001v1", "experiment"]]
+        paper = dict(paperId="abc", externalIds={"ArXiv":"2401.00001"},
+                     publicationVenue={"name":"ICML"}, publicationTypes=["Conference"], year=2024)
+        with patch("evolution.citation_graph", return_value=[{"citingPaper":paper,"intents":["background"]}]):
+            cards, _ = discover("an unrelated topic", "an unrelated topic",
+                                lambda _: candidates, lambda papers: [{}]*len(papers))
+            self.assertEqual(cards, [])
+        with patch("evolution.citation_graph", return_value=[{"citingPaper":paper,"intents":["methodology"]}]), \
+                patch("evolution.openreview", return_value=None):
+            cards, _ = discover("an unrelated topic", "an unrelated topic",
+                                lambda _: candidates, lambda papers: [{}]*len(papers))
+            self.assertEqual(len(cards), 1)
+            self.assertEqual(set(cards[0]["signals"]), {"관계","검증","적합성"})

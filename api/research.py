@@ -10,13 +10,20 @@ from app import SCHEMA, api
 def dispatch(data):
     with closing(sqlite3.connect(":memory:")) as db:
         db.executescript(SCHEMA)
-        if data.get("action") != "ask":
+        if data.get("action") == "prepare":
+            if data.get("pdf"):
+                raise ValueError("PDF는 브라우저에서 읽어 주세요.")
+            return api(db, data)
+        if data.get("action") not in ("ask", "explore"):
             raise ValueError("지원하지 않는 요청입니다.")
         db.execute("INSERT INTO sessions VALUES (?,?,?,?,?)",
                    (1, *data["labels"], data["lecture"]))
         for question, result in data.get("history", [])[-6:]:
             db.execute("INSERT INTO turns(sid,question,result) VALUES (1,?,?)",
                        (question, json.dumps(result)))
+        if data.get("card"):
+            db.execute("INSERT INTO turns(sid,question,result) VALUES (1,?,?)",
+                       ("선택한 탐색", json.dumps({"cards": data.get("cards", [])})))
         return api(db, dict(data, id=1))["turns"][-1]
 
 
