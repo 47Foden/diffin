@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS lecture_pages(sid INTEGER PRIMARY KEY, pages TEXT);
 CREATE TABLE IF NOT EXISTS cache(term TEXT PRIMARY KEY, stamp INTEGER, papers TEXT);
 """
 CONCEPTS = {
+    "GPTQ": r"\bgptq\b",
+    "Quantization": r"quantization|양자화",
+    "World Models": r"world models?|월드 모델",
     "Transformer": r"transformers?|트랜스포머",
     "Attention": r"attention|어텐션",
     "KV Cache": r"kv[ -]?cache|kv\s*캐시",
@@ -318,6 +321,10 @@ def research_turn(db, data, session):
         pages = lecture.split("\f")
         if page is not None and (type(page) is not int or not 1 <= page <= len(pages)):
             raise ValueError("강의 페이지를 다시 선택하세요.")
+        if page is None and lecture:
+            matches = passages(lecture, topic)
+            if matches:
+                page = matches[0]["page"]
         scope = pages[page-1] if page else ""
         term = search_phrase(course, chapter, topic)
         cards, reading, status = discover(
@@ -343,7 +350,10 @@ def research_turn(db, data, session):
                          if facts.get(k, {}).get("summary")), None)
             if best:
                 card["summary"] = best
+        themes = trends(paper_rows)[:3]
+        excerpt = passages(scope, topic)
         result.update(cards=cards, reading_cards=reading, status=status, term=term, page=page, mode=mode,
+                      themes=themes, lecture_excerpt=excerpt[0]["text"][:210] if excerpt else "",
                       answer=summary.get("answer", ""))
     for source, target in zip(result["path"], result["path"][1:]):
         db.execute("INSERT OR IGNORE INTO edges VALUES (?,?,?)", (sid, source, target))

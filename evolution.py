@@ -89,23 +89,40 @@ def openreview(title):
     return None
 
 
+def relevance(term, paper):
+    tokens = re.findall(r"\w+", term.casefold())
+    if not tokens:
+        return 0
+    query = r"(?<!\w)" + r"[\s-]+".join(map(re.escape, tokens)) + r"(?!\w)"
+    title = bool(re.search(query, paper[1].casefold()))
+    matches = re.findall(query, paper[3].casefold())
+    if title:
+        return 3
+    if len(matches) >= 2 or (matches and len(term) >= 5 and
+            re.search(r"\b(?:introduce|propose|evaluate|compare|benchmark|extend)\b[^.!?]{0,150}" + query,
+                      paper[3].casefold())):
+        return 2
+    return 0
+
+
 def discover(term, taught, fetch, diagrams):
     status = []
     source = "arXiv"
     try:
-        candidates = fetch(term)
+        candidates = [paper for paper in fetch(term) if relevance(term, paper)]
     except (OSError, ValueError, ET.ParseError):
         candidates = []
     if not candidates:
         source = "DataCite · arXiv DOI"
         try:
-            candidates = search_datacite(term)
+            candidates = [paper for paper in search_datacite(term) if relevance(term, paper)]
         except (OSError, ValueError, KeyError, TypeError):
             return [], [], "논문 검색 서비스에 연결하지 못했습니다. 잠시 뒤 다시 탐색해 주세요."
     if not candidates:
         return [], [], "검색 결과가 없습니다. 영문 약어나 관련 용어로 다시 검색해 보세요."
 
-    by_id = {re.sub(r"v\d+$", "", row[2]): row for row in reversed(candidates)}
+    candidates.sort(key=lambda row: (relevance(term, row), row[0]), reverse=True)
+    by_id = {re.sub(r"v\d+$", "", row[2]): row for row in candidates}
     # Rank anchors by concept in title, then age. Failure of one anchor preserves the others.
     anchor_order = sorted(by_id, key=lambda ident: (
         term.casefold() not in by_id[ident][1].casefold(), by_id[ident][0]))
@@ -169,7 +186,7 @@ def discover(term, taught, fetch, diagrams):
         metadata = options[ident] if verified else {}
         takeaway = next((facts[key]["quote"] for key in ("result", "method", "implication")
                          if key in facts), abstract.split(". ", 1)[0])
-        card = dict(id=ident, date=date, title=title, role=metadata.get("role", "탐색 자료"),
+        card = dict(id=ident, date=date[:10], title=title, role=metadata.get("role", "탐색 자료"),
                     related=metadata.get("related"), signals=metadata.get("signals", {}),
                     reason=metadata.get("context", ""), url="https://arxiv.org/abs/" + version,
                     summary=takeaway, excerpt=abstract, evidence=facts, search_source=source)

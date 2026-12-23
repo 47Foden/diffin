@@ -181,8 +181,8 @@ class EvolutionTests(unittest.TestCase):
 
     def test_live_papers_without_method_or_result_citation_are_excluded(self):
         from evolution import discover
-        candidates = [["2022-02", "Anchor", "2202.00001v1", "anchor"],
-                      ["2024-01", "Follow-up", "2401.00001v1", "experiment"]]
+        candidates = [["2022-02", "An unrelated topic: anchor", "2202.00001v1", "anchor"],
+                      ["2024-01", "An unrelated topic: follow-up", "2401.00001v1", "experiment"]]
         paper = dict(paperId="abc", externalIds={"ArXiv":"2401.00001"},
                      publicationVenue={"name":"ICML"}, publicationTypes=["Conference"], year=2024)
         with patch("evolution.citation_graph", return_value=[{"citingPaper":paper,"intents":["background"]}]):
@@ -195,3 +195,13 @@ class EvolutionTests(unittest.TestCase):
                                 lambda _: candidates, lambda papers: [{}]*len(papers))
             self.assertEqual(len(cards), 1)
             self.assertEqual(set(cards[0]["signals"]), {"관계","검증","적합성"})
+
+
+    def test_incidental_mentions_do_not_count_as_concept_relevance(self):
+        from evolution import relevance
+        incidental = ["2026-11", "Learning games at test time", "2611.00001",
+                      "We introduce a game benchmark. A vision transformer predicts frames."]
+        direct = ["2026-11", "Transformer inference optimization", "2611.00002",
+                  "We benchmark attention kernels."]
+        self.assertEqual(relevance("Transformer", incidental), 0)
+        self.assertGreater(relevance("Transformer", direct), 0)
