@@ -11,7 +11,14 @@ const schema = z.object({
 export function reason(p: Paper, followups: Citation[]): RelatedPaper["why"] {
   const c = followups.find((f) => f.paper.id === p.id);
   if (!c) return "keyword";
-  if (c.proposedBy === "similar") return "similar";
+  if (
+    c.proposedBy === "similar" ||
+    c.proposedBy === "recent" ||
+    c.proposedBy === "survey"
+  )
+    return "similar";
+  if (c.proposedBy === "graph")
+    return c.paper.refs?.length ? "cites" : "similar";
   if (c.proposedBy === "llm") return c.cites ? "cites" : "llm-unverified";
   return c.cites === false ? "llm-unverified" : "cites";
 }

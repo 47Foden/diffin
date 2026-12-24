@@ -68,8 +68,8 @@ export async function search(q: string) {
  * Citing papers that use the seed's method. S2 returns citations in no useful order, so read
  * a larger page and keep those that are influential or cite it for its method.
  */
-export async function citations(id: string) {
-  const k = "citations-v2-" + hash(id);
+export async function citations(id: string, keep = 20) {
+  const k = "citations-v2-" + hash(id) + (keep === 20 ? "" : ":" + keep);
   const hit = await get<Citation[]>(k, 30);
   if (hit) return hit;
   const raw = await s2<Omit<Citation, "paper"> & { citingPaper: Raw }>(
@@ -95,7 +95,7 @@ export async function citations(id: string) {
         Number(b.isInfluential) - Number(a.isInfluential) ||
         byCount(a.paper, b.paper),
     )
-    .slice(0, 20);
+    .slice(0, keep);
   await set(k, rows);
   return rows;
 }
@@ -259,4 +259,89 @@ export async function enrich(seed: Paper, papers: Paper[]) {
     };
   };
   return { seed: add(seed), papers: papers.map(add) };
+}
+
+/** Search limited to a publication-year range such as "2025-" (S2's year filter). */
+export async function searchYears(q: string, years: string, limit = 30) {
+  const k = "search-years-v1-" + hash(q + "|" + years + "|" + limit);
+  const hit = await get<Paper[]>(k, 3);
+  if (hit) return hit;
+  const rows = (
+    await s2<Raw>(
+      "search?query=" +
+        encodeURIComponent(q) +
+        "&year=" +
+        encodeURIComponent(years) +
+        "&limit=" +
+        limit +
+        "&fields=" +
+        fields,
+    )
+  )
+    .filter((x) => x.paperId && x.title && x.year)
+    .map(paper);
+  await set(k, rows);
+  return rows;
+}
+
+/** Papers a survey cites, with whether the survey cites them as influential. */
+export async function surveyReferences(id: string, limit = 300) {
+  const k = "survey-refs-v1-" + hash(id + ":" + limit);
+  const hit = await get<{ paper: Paper; isInfluential: boolean }[]>(k, 30);
+  if (hit) return hit;
+  const rows = (
+    await s2<{ citedPaper?: Raw; isInfluential?: boolean }>(
+      encodeURIComponent(id) +
+        "/references?fields=isInfluential," +
+        fields +
+        "&limit=" +
+        limit,
+    )
+  )
+    .filter(
+      (r) => r.citedPaper?.paperId && r.citedPaper.title && r.citedPaper.year,
+    )
+    .map((r) => ({
+      paper: paper(r.citedPaper!),
+      isInfluential: !!r.isInfluential,
+    }));
+  await set(k, rows);
+  return rows;
+}
+
+export type Vector = { vector?: number[]; tldr?: string };
+/**
+ * SPECTER2 vectors and TLDRs by paper ID. Each ID is cached on its own, so later steps
+ * fetch only the new ones (one batch request, up to 500 IDs).
+ */
+export async function vectors(ids: string[]): Promise<Map<string, Vector>> {
+  const out = new Map<string, Vector>();
+  const missing: string[] = [];
+  for (const id of [...new Set(ids)]) {
+    const hit = await get<Vector>("vec-v1-" + hash(id), 90);
+    if (hit) out.set(id, hit);
+    else missing.push(id);
+  }
+  for (let i = 0; i < missing.length; i += 500) {
+    const batch = missing.slice(i, i + 500);
+    type Row = {
+      paperId: string;
+      embedding?: { vector?: number[] } | null;
+      tldr?: { text?: string } | null;
+    } | null;
+    const rows = await s2json<Row[]>(
+      graph + "batch?fields=embedding.specter_v2,tldr",
+      { method: "POST", body: JSON.stringify({ ids: batch }) },
+    );
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!r?.paperId) continue;
+      const v: Vector = {
+        ...(r.embedding?.vector ? { vector: r.embedding.vector } : {}),
+        ...(r.tldr?.text ? { tldr: r.tldr.text } : {}),
+      };
+      out.set(r.paperId, v);
+      await set("vec-v1-" + hash(r.paperId), v);
+    }
+  }
+  return out;
 }

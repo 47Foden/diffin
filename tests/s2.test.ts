@@ -239,7 +239,7 @@ test("with an S2 key, verified LLM successors are added with their citation sent
     if (q.includes("paper/batch")) {
       const vec: Record<string, number[]> = {
         bn: [1, 0],
-        ln: [0.9, 0.3],
+        ln: [0.8, 0.6],
         gn: [0.95, 0.2],
         far: [0, 1],
       };
@@ -269,17 +269,22 @@ test("with an S2 key, verified LLM successors are added with their citation sent
   });
   const result = await lineage("BatchNorm");
   assert.equal(result?.provider, "s2");
-  const ln = result!.followups[0];
+  const by = (id: string) => result!.followups.find((c) => c.paper.id === id);
+  const ln = by("ln")!;
   assert.equal(ln.paper.title, "Layer Normalization");
   assert.equal(ln.cites, true);
   assert.equal(ln.contexts.length, 1);
   assert.equal(ln.hypothesis, "축 변경");
-  // S2 recommendations are ranked by SPECTER2 similarity; a far-off one drops out.
-  const ids = result!.followups.map((c) => c.paper.id);
-  assert.deepEqual(ids, ["ln", "gn"]);
-  assert.equal(result!.followups[1].proposedBy, "similar");
-  assert.ok(result!.followups[1].paper.similarity! > 0.9);
-  assert.equal(result!.followups[1].paper.tldr, "tldr gn");
+  // S2 recommendations carry SPECTER2 similarity and TLDR; a far-off one drops out.
+  assert.deepEqual(result!.followups.map((c) => c.paper.id).sort(), [
+    "gn",
+    "ln",
+  ]);
+  assert.equal(by("gn")!.proposedBy, "similar");
+  assert.ok(by("gn")!.paper.similarity! > 0.9);
+  assert.equal(by("gn")!.paper.tldr, "tldr gn");
+  // Both papers end up in the chain.
+  assert.deepEqual(result!.chains!.flow.map((s) => s.id).sort(), ["gn", "ln"]);
 });
 
 import { buildTimeline } from "@/lib/select";

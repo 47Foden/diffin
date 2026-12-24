@@ -70,3 +70,30 @@ export function proposeLineage(concept: string, learnedContext?: string) {
     lineageSchema,
   );
 }
+
+const branchSchema = z.object({
+  branches: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1),
+        description: z.string().trim().catch(""),
+        seedTitle: z.string().trim().min(1),
+        year: z.number().int().nullable().catch(null),
+      }),
+    )
+    .catch([]),
+});
+/**
+ * Research lines a keyword can mean (e.g. Attention: Seq2Seq / Transformer self-attention /
+ * CNN channel attention). Each comes with its origin paper, verified on Semantic Scholar.
+ */
+export async function branchesOf(concept: string) {
+  const out = await callJSON(
+    "AI 개념 키워드가 서로 다른 연구 갈래로 해석될 수 있으면 대표 갈래를 최대 3개 제시한다. 갈래가 사실상 하나면 하나만 제시한다. " +
+      "각 갈래: label(한국어 12자 이내, 예: 'Transformer Self-Attention'), description(한국어 한 문장), seedTitle(그 갈래의 원조 논문 원문 영어 제목, 확신하는 실제 논문만), year. " +
+      "{branches:[{label,description,seedTitle,year}]}",
+    JSON.stringify({ concept }),
+    branchSchema,
+  );
+  return (out?.branches || []).slice(0, 3);
+}

@@ -8,6 +8,7 @@ import type {
 } from "@/types";
 import type { Reviews, Adoptions } from "./collect";
 import { normalize } from "./openreview";
+import type { Step } from "./chain";
 
 export const MAX_PAPERS = 5;
 /** Slots per purpose, including the origin paper. */
@@ -27,6 +28,7 @@ export function buildTimeline(
   reviews: Reviews,
   adoption: Adoptions,
   purpose: Purpose,
+  chain?: Step[],
 ) {
   const year = new Date().getFullYear();
   const relationOf = (p: Paper) => relations.find((x) => x.paperId === p.id);
@@ -72,7 +74,8 @@ export function buildTimeline(
   // From the citations API (cites undefined), with a citation sentence, or checked on S2.
   const citesOrigin = (c: Citation) =>
     c.cites === true ||
-    c.contexts.length > 0 ||
+    !!c.paper.refs?.includes(seed.id) ||
+    (c.contexts.length > 0 && c.proposedBy !== "graph") ||
     (c.cites === undefined && !c.proposedBy);
   const inRange = (p: Paper) =>
     p.year >= seed.year - 1 && p.year <= year && p.id !== seed.id;
@@ -86,6 +89,28 @@ export function buildTimeline(
   const nodes: TimelineNode[] = [
     { ...evaluate(seed), role: "원조", changed: "출발점 · " + seed.title },
   ];
+  // The citation chain (S2) already chose the steps by year bucket: assign roles only.
+  const chosen = (chain || [])
+    .map((s) => ({ s, c: citations.find((c) => c.paper.id === s.id) }))
+    .filter((x) => x.c && x.c.paper.year <= year);
+  if (chosen.length) {
+    const older = chosen.filter((x) => !x.s.frontier);
+    const standard =
+      older.find((x) => adoption[x.c!.paper.id]?.length) ||
+      [...older]
+        .filter((x) => year - x.c!.paper.year >= 3)
+        .sort((a, b) => b.c!.paper.citationCount - a.c!.paper.citationCount)[0];
+    for (const { s, c } of chosen) {
+      const node = evaluate(c!.paper);
+      nodes.push({
+        ...node,
+        changed: node.changed || c!.hypothesis || "",
+        role: s.frontier ? "최전선" : s === standard?.s ? "표준" : "전환점",
+        ...(node.signals.relation ? {} : { relaxed: true }),
+      });
+    }
+    return links(nodes);
+  }
   const limit = slots[purpose];
   const taken = (p: Paper) => nodes.some((n) => n.paperId === p.id);
   // Two turning points that describe the same change count as one.
@@ -156,23 +181,26 @@ export function buildTimeline(
     });
   }
   // The origin always comes first, the rest by year.
-  const ordered = [
-    nodes[0],
-    ...nodes.slice(1).sort((a, b) => a.year - b.year),
-  ].slice(0, MAX_PAPERS);
-  // Citation links shown on the timeline: the origin, and the closest earlier step cited.
-  return ordered.map((n, i) => {
-    if (!i) return n;
-    const c = citations.find((x) => x.paper.id === n.paperId);
-    if (!c) return n;
-    const refs = c.paper.refs || [];
-    const previous = ordered
-      .slice(1, i)
-      .reverse()
-      .find((p) => refs.includes(p.paperId))?.paperId;
-    return {
-      ...n,
-      cites: { origin: citesOrigin(c), ...(previous ? { previous } : {}) },
-    };
-  });
+  return links(nodes);
+  /** Origin first, the rest by year, with checked citation links to the origin and earlier steps. */
+  function links(all: TimelineNode[]) {
+    const ordered = [
+      all[0],
+      ...all.slice(1).sort((a, b) => a.year - b.year),
+    ].slice(0, MAX_PAPERS);
+    return ordered.map((n, i) => {
+      if (!i) return n;
+      const c = citations.find((x) => x.paper.id === n.paperId);
+      if (!c) return n;
+      const refs = c.paper.refs || [];
+      const previous = ordered
+        .slice(1, i)
+        .reverse()
+        .find((p) => refs.includes(p.paperId))?.paperId;
+      return {
+        ...n,
+        cites: { origin: citesOrigin(c), ...(previous ? { previous } : {}) },
+      };
+    });
+  }
 }

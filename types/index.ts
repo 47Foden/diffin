@@ -25,7 +25,7 @@ export type Citation = {
   isInfluential: boolean;
   origin?: "html" | "pdf";
   /** Who suggested this follow-up: the LLM lineage proposal or the citation graph. */
-  proposedBy?: "llm" | "graph" | "similar";
+  proposedBy?: "llm" | "graph" | "similar" | "survey" | "recent";
   /** Whether the follow-up was confirmed to cite the seed. Undefined means it came from a citation API. */
   cites?: boolean;
   /** LLM hypothesis of what changed (unverified). */

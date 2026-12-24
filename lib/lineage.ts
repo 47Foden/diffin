@@ -5,12 +5,15 @@ import {
   citations,
   proposedOnS2,
   recommend,
-  enrich,
-  referencesOf,
+  searchYears,
+  surveyReferences,
+  vectors,
+  cosine,
 } from "./semanticScholar";
+import { buildChain, SIM_FLOOR, type Step } from "./chain";
 import { openLineage } from "./openLineage";
 import { normalize } from "./openreview";
-import type { Paper, Citation, Provider } from "@/types";
+import type { Paper, Citation, Provider, Purpose } from "@/types";
 export type Lineage = {
   provider: Provider;
   seed: Paper;
@@ -18,13 +21,11 @@ export type Lineage = {
   englishTerm: string;
   followups: Citation[];
   open?: { survey: Paper | null; related: Paper[]; arxiv: Paper[] };
+  /** Timeline steps chosen by the citation chain, per purpose (S2 only). */
+  chains?: Record<Purpose, Step[]>;
 };
 
-/** Below this SPECTER2 similarity a paper is unlikely to be on the same research line. */
-export const MIN_SIMILARITY = 0.6;
 const MAX_CANDIDATES = 25;
-/** How many top candidates get their reference list checked (one S2 request each). */
-const CHECKED = 12;
 
 function dedupe(rows: Citation[]) {
   const seen = new Set<string>();
@@ -36,10 +37,25 @@ function dedupe(rows: Citation[]) {
   });
 }
 
+const year = () => new Date().getFullYear();
+const loose = (
+  paper: Paper,
+  proposedBy: NonNullable<Citation["proposedBy"]>,
+  isInfluential = false,
+): Citation => ({
+  paper,
+  contexts: [],
+  intents: [],
+  isInfluential,
+  proposedBy,
+});
+const surveyTitle = /\b(survey|review|overview)\b/i;
+
 /**
- * Semantic Scholar lineage: citing papers (with citation sentences), the LLM's proposed
- * successors verified on S2, and S2's recommended similar papers. All are ranked by SPECTER2
- * similarity to the origin, so the timeline keeps the papers closest to its research line.
+ * Semantic Scholar lineage. The candidate pool comes from S2 only: papers citing the origin
+ * (with citation sentences), the LLM's successors checked on S2, S2 recommendations,
+ * recent papers (last two years, by year filter) and the key references of a recent survey.
+ * SPECTER2 vectors then drive a citation chain over year buckets (see lib/chain.ts).
  */
 async function fromS2(
   concept: string,
@@ -52,81 +68,126 @@ async function fromS2(
   if (!source) return { result: null };
   progress?.(1);
   const seed = source.seed;
-  const cited = await citations(seed.id);
-  const proposed = await proposedOnS2(proposal?.successors || [], seed);
-  const similar = await recommend(seed.id, 50).catch((e) => {
-    console.warn("S2 recommendations", String(e));
-    return [] as Paper[];
-  });
-  let rows = dedupe([
+  const now = year();
+  const term = plan?.englishTerm || concept;
+  const soft = <T>(label: string, p: Promise<T>, fallback: T) =>
+    p.catch((e) => {
+      console.warn("S2 " + label, String(e));
+      return fallback;
+    });
+  const cited = (await citations(seed.id, 40)).map((c) => ({
+    ...c,
+    cites: true,
+    paper: { ...c.paper, refs: [seed.id] },
+  }));
+  const proposed = (
+    await proposedOnS2((proposal?.successors || []).slice(0, 4), seed)
+  ).map((c) =>
+    c.cites ? { ...c, paper: { ...c.paper, refs: [seed.id] } } : c,
+  );
+  const similar = await soft(
+    "recommendations",
+    recommend(seed.id, 40),
+    [] as Paper[],
+  );
+  const recent = await soft(
+    "recent search",
+    searchYears(term, now - 1 + "-", 30),
+    [] as Paper[],
+  );
+  const surveys = await soft(
+    "survey search",
+    searchYears(term + " survey", now - 3 + "-", 10),
+    [] as Paper[],
+  );
+  const survey = surveys
+    .filter((p) => surveyTitle.test(p.title))
+    .sort((a, b) => b.citationCount - a.citationCount)[0];
+  const keyRefs = survey
+    ? (await soft("survey references", surveyReferences(survey.id), []))
+        .filter((r) => r.paper.year >= seed.year)
+        .sort(
+          (a, b) =>
+            Number(b.isInfluential) - Number(a.isInfluential) ||
+            b.paper.citationCount - a.paper.citationCount,
+        )
+        .slice(0, 40)
+    : [];
+  const pool = dedupe([
     ...proposed,
     ...cited,
-    ...similar
-      .filter((p) => p.year >= seed.year - 1)
-      .map((paper) => ({
-        paper,
-        contexts: [],
-        intents: [],
-        isInfluential: false,
-        proposedBy: "similar" as const,
-      })),
-  ]).filter((c) => c.paper.id !== seed.id);
-  let origin = seed;
-  try {
-    const e = await enrich(
-      seed,
-      rows.map((c) => c.paper),
+    ...keyRefs.map((r) => loose(r.paper, "survey", r.isInfluential)),
+    ...similar.map((p) => loose(p, "similar")),
+    ...recent.map((p) => loose(p, "recent")),
+  ]).filter((c) => c.paper.id !== seed.id && c.paper.year >= seed.year - 1);
+  const vecs = await soft(
+    "embeddings",
+    vectors([seed.id, ...pool.map((c) => c.paper.id)]),
+    new Map(),
+  );
+  // Each chosen step brings in its own citing papers (and their vectors).
+  const expand = async (id: string) => {
+    const rows = (await citations(id, 40)).map((c) =>
+      loose(
+        {
+          ...c.paper,
+          refs: [id],
+          // Sentences that cite the previous step, kept as passages (not about the origin).
+          passages: [...(c.paper.passages || []), ...c.contexts].slice(0, 4),
+        },
+        "graph",
+        c.isInfluential,
+      ),
     );
-    origin = e.seed;
-    rows = rows.map((c, i) => ({ ...c, paper: e.papers[i] }));
-  } catch (e) {
-    console.warn(
-      "S2 embeddings unavailable, ranking without similarity",
-      String(e),
+    const fresh = await soft(
+      "embeddings",
+      vectors(rows.map((c) => c.paper.id)),
+      new Map(),
     );
-  }
-  const sim = (c: Citation) => c.paper.similarity;
-  rows = rows
-    // Far-off papers drop out, unless the LLM named them or they quote the origin.
-    .filter(
-      (c) =>
-        sim(c) === undefined ||
-        sim(c)! >= MIN_SIMILARITY ||
-        c.proposedBy === "llm" ||
-        c.contexts.length > 0,
-    )
+    fresh.forEach((v, k) => vecs.set(k, v));
+    return rows;
+  };
+  const flow = await buildChain(seed, pool, "flow", vecs, expand, now);
+  const latest = await buildChain(seed, pool, "latest", vecs, expand, now);
+  const origin = vecs.get(seed.id)?.vector;
+  const decorate = (p: Paper): Paper => {
+    const v = vecs.get(p.id);
+    const similarity =
+      origin && v?.vector && p.id !== seed.id
+        ? Math.round(cosine(origin, v.vector) * 1000) / 1000
+        : undefined;
+    return {
+      ...p,
+      ...(v?.tldr ? { tldr: v.tldr } : {}),
+      ...(similarity !== undefined ? { similarity } : {}),
+    };
+  };
+  const first = [...new Set([...flow, ...latest].map((s) => s.id))];
+  const followups = dedupe(pool)
+    .map((c) => ({ ...c, paper: decorate(c.paper) }))
     .sort(
       (a, b) =>
-        Number(b.proposedBy === "llm") - Number(a.proposedBy === "llm") ||
-        (sim(b) ?? 0.5) - (sim(a) ?? 0.5) ||
-        b.paper.citationCount - a.paper.citationCount,
+        Number(first.includes(b.paper.id)) -
+          Number(first.includes(a.paper.id)) ||
+        (b.paper.similarity ?? 0.5) - (a.paper.similarity ?? 0.5),
+    )
+    .filter(
+      (c) =>
+        first.includes(c.paper.id) ||
+        c.paper.similarity === undefined ||
+        c.paper.similarity >= SIM_FLOOR,
     )
     .slice(0, MAX_CANDIDATES);
-  // Check citation links of the top candidates: does each cite the origin, and which other
-  // candidates does it cite? Citing papers get the citation sentences as evidence.
-  const ids = new Set([seed.id, ...rows.map((c) => c.paper.id)]);
-  for (const c of rows.slice(0, CHECKED)) {
-    try {
-      const refs = await referencesOf(c.paper.id);
-      const toSeed = refs.find((r) => r.paperId === seed.id);
-      c.paper = {
-        ...c.paper,
-        refs: refs.map((r) => r.paperId).filter((id) => ids.has(id)),
-      };
-      if (toSeed) {
-        c.cites = true;
-        if (!c.contexts.length) c.contexts = toSeed.contexts;
-        if (!c.intents.length) c.intents = toSeed.intents;
-        c.isInfluential ||= toSeed.isInfluential;
-      } else if (c.proposedBy) c.cites = false;
-    } catch (e) {
-      console.warn("S2 references", c.paper.id, String(e));
-    }
-  }
-  if (!rows.length) return { result: null, seed: origin };
+  if (!followups.length) return { result: null, seed: decorate(seed) };
   return {
-    seed: origin,
-    result: { ...source, seed: origin, provider: "s2", followups: rows },
+    seed: decorate(seed),
+    result: {
+      ...source,
+      seed: decorate(seed),
+      provider: "s2",
+      followups,
+      chains: { flow, latest },
+    },
   };
 }
 
@@ -180,7 +241,7 @@ async function loadLineage(
   progress?: (stage: number) => void,
 ) {
   const key =
-    "lineage-v8-" +
+    "lineage-v9-" +
     hash(
       JSON.stringify([
         concept,

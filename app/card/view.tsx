@@ -1,6 +1,6 @@
 "use client";
 import Chat from "@/components/Chat";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Related from "@/components/Related";
 import type { Card, Discovery } from "@/types";
 import type { Input } from "@/lib/cards";
@@ -32,7 +32,91 @@ function message(code: number, reason?: string) {
         ? messages["card-failed"]
         : messages["no-followups"];
 }
+type Branch = {
+  label: string;
+  description: string;
+  seed: { id?: string; title: string; year: number | null };
+};
+const contextOf = (b: Branch) => b.label + " · 원조 논문: " + b.seed.title;
+/** When a keyword has several research lines, the student picks one before searching. */
+function Branches({ query, branches }: { query: Input; branches: Branch[] }) {
+  const href = (context: string) =>
+    "/card?" +
+    new URLSearchParams({
+      concept: query.concept,
+      purpose: query.purpose,
+      context,
+    });
+  return (
+    <section className="panel">
+      <p className="sub text-sm">{query.concept}</p>
+      <h1 className="heading mt-1">
+        어떤 갈래의 {query.concept}을 찾고 있나요?
+      </h1>
+      <p className="sub mt-2 text-sm">
+        같은 이름으로 서로 다른 연구 흐름이 있어요. 출발 논문을 골라 주세요.
+      </p>
+      <ul className="mt-6 grid gap-3 sm:grid-cols-3">
+        {branches.map((b) => (
+          <li key={b.label}>
+            <Link
+              href={href(contextOf(b))}
+              className="block h-full rounded-panel border p-4 hover:border-accent hover:bg-accent/5"
+            >
+              <strong>{b.label}</strong>
+              <span className="sub mt-1 block text-sm">{b.description}</span>
+              <span className="mt-3 block font-mono text-xs">
+                {b.seed.year ? b.seed.year + " · " : ""}
+                {b.seed.title}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link className="chip mt-5 inline-block" href={href(query.concept)}>
+        구분 없이 찾기
+      </Link>
+    </section>
+  );
+}
 export default function CardView({ query }: { query: Input }) {
+  // Ask which research line first, unless the context is already known.
+  const needsBranch = !query.learnedContext && !query.lectureId && !query.demo;
+  const [branches, setBranches] = useState<Branch[] | null>(
+    needsBranch ? null : [],
+  );
+  useEffect(() => {
+    if (!needsBranch) return;
+    const a = new AbortController();
+    fetch("/api/branches?concept=" + encodeURIComponent(query.concept), {
+      signal: a.signal,
+    })
+      .then((r) => r.json())
+      .then((b) => setBranches(b.branches || []))
+      .catch(() => !a.signal.aborted && setBranches([]));
+    return () => a.abort();
+  }, [needsBranch, query.concept]);
+  const ready = branches !== null && branches.length < 2;
+  // One line only: search it directly (a stable object, so the card loads once).
+  const body = useMemo(
+    () =>
+      branches?.length === 1
+        ? { ...query, learnedContext: contextOf(branches[0]) }
+        : query,
+    [branches, query],
+  );
+  if (!ready)
+    return branches ? (
+      <Branches query={query} branches={branches} />
+    ) : (
+      <section className="panel" role="status">
+        <h1 className="heading">{query.concept}</h1>
+        <p className="sub my-6 text-sm">개념의 연구 갈래를 확인하는 중…</p>
+      </section>
+    );
+  return <CardBody query={body} />;
+}
+function CardBody({ query }: { query: Input }) {
   const [partial, show] = useState<Discovery>();
   const [card, set] = useState<
       Card & { saved?: boolean; stale?: boolean; refreshing?: boolean }

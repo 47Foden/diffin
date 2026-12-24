@@ -25,6 +25,7 @@ export async function research(
     extra.reviews,
     extra.adoption,
     purpose,
+    l.chains?.[purpose],
   );
   return { ...l, ...extra, relations, timeline };
 }
