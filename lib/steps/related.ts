@@ -1,21 +1,17 @@
 import { z } from "zod";
 import { callJSON } from "../llm";
 import { get, set, hash } from "../cache";
-import type { Paper, RelatedPaper, Provider, Citation } from "@/types";
+import type { Paper, RelatedPaper, Citation } from "@/types";
 
 const schema = z.object({
   items: z.array(z.object({ id: z.string(), ko: z.string() })).max(5),
 });
 
 /** Why a paper is in the list, so the reader knows how much to trust it. */
-export function reason(
-  p: Paper,
-  provider: Provider,
-  followups: Citation[],
-): RelatedPaper["why"] {
-  if (provider === "keyword") return "keyword";
+export function reason(p: Paper, followups: Citation[]): RelatedPaper["why"] {
   const c = followups.find((f) => f.paper.id === p.id);
   if (!c) return "keyword";
+  if (c.proposedBy === "similar") return "similar";
   if (c.proposedBy === "llm") return c.cites ? "cites" : "llm-unverified";
   return c.cites === false ? "llm-unverified" : "cites";
 }

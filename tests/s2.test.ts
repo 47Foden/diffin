@@ -3,122 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { lineage } from "@/lib/lineage";
-import { restoreAbstract } from "@/lib/openalex";
 import { classifyRelations } from "@/lib/steps/relations";
 import { writeCard, numberInText } from "@/lib/steps/card";
-import { normalize } from "@/lib/openreview";
 import type { Paper, TimelineNode } from "@/types";
 
 const llm = (data: unknown) =>
   Response.json({ choices: [{ message: { content: JSON.stringify(data) } }] });
-const words = (text: string) =>
-  Object.fromEntries(
-    [...new Set(text.split(" "))].map((w) => [
-      w,
-      text.split(" ").flatMap((x, i) => (x === w ? [i] : [])),
-    ]),
-  );
 const BN =
   "Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift";
-const works = [
-  {
-    id: "https://openalex.org/W1",
-    title: BN,
-    publication_year: 2015,
-    cited_by_count: 50000,
-    abstract_inverted_index: words(
-      "We normalize layer inputs over a mini-batch.",
-    ),
-    referenced_works: [],
-  },
-  {
-    id: "https://openalex.org/W2",
-    title:
-      "Understanding the Disharmony between Dropout and Batch Normalization by Variance Shift",
-    publication_year: 2018,
-    cited_by_count: 300,
-    abstract_inverted_index: words("Dropout and batch normalization conflict."),
-    referenced_works: ["https://openalex.org/W1"],
-  },
-  {
-    id: "https://openalex.org/W3",
-    title: "Layer Normalization",
-    publication_year: 2016,
-    cited_by_count: 9000,
-    abstract_inverted_index: words(
-      "Batch normalization depends on the mini-batch. We compute statistics over the layer instead.",
-    ),
-    referenced_works: ["https://openalex.org/W1"],
-    primary_location: {
-      source: { display_name: "arXiv (Cornell University)" },
-    },
-  },
-];
-
-test("restores OpenAlex abstracts in word order", () => {
-  assert.equal(restoreAbstract(words("a b a c")), "a b a c");
-});
-
-test("without an S2 key, BatchNorm resolves the 2015 origin via OpenAlex and drops invented titles", async (t) => {
-  process.env.DIFFIN_CACHE = await mkdtemp(tmpdir() + "/diffin-");
-  delete process.env.S2_API_KEY;
-  process.env.LLM_API_KEY = "test";
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
-    if (url.includes("openai.com")) {
-      const system = JSON.parse(String(init.body)).messages[0].content;
-      if (system.includes("발전 경로 후보"))
-        return llm({
-          seed: { title: BN, year: 2015 },
-          successors: [
-            { title: "Layer Normalization", year: 2016, hypothesis: "축 변경" },
-            {
-              title: "A Paper That Does Not Exist",
-              year: 2020,
-              hypothesis: "",
-            },
-          ],
-        });
-      return llm({
-        englishTerm: "batch normalization",
-        queries: ["batch normalization"],
-        seedCandidates: [],
-      });
-    }
-    if (url.includes("semanticscholar"))
-      return new Response("", { status: 429 });
-    if (url.includes("api.openalex.org")) {
-      const q = new URL(url).searchParams;
-      const filter = q.get("filter") || "";
-      if (filter.startsWith("title.search:")) {
-        const title = filter.slice(13);
-        return Response.json({
-          results: works.filter((w) =>
-            normalize(w.title).includes(normalize(title).slice(0, 20)),
-          ),
-        });
-      }
-      if (filter === "cites:W1")
-        return Response.json({ results: [works[1], works[2]] });
-      // Keyword search ranks a keyword-similar paper first; it must not become the seed.
-      return Response.json({ results: [works[1]] });
-    }
-    return Response.json({ notes: [], results: [] });
-  });
-  const result = await lineage("BatchNorm");
-  assert.equal(result?.provider, "openalex");
-  assert.equal(result?.seed.title, BN);
-  assert.equal(result?.seedSource, "llm-verified");
-  const titles = result!.followups.map((c) => c.paper.title);
-  assert.ok(titles.includes("Layer Normalization"));
-  assert.ok(!titles.includes("A Paper That Does Not Exist"));
-  const ln = result!.followups.find(
-    (c) => c.paper.title === "Layer Normalization",
-  )!;
-  assert.equal(ln.cites, true);
-  assert.equal(ln.proposedBy, "llm");
-  // A preprint server is not a venue.
-  assert.equal(ln.paper.venue, "");
-});
 
 const seed: Paper = {
   id: "s",
@@ -128,7 +20,7 @@ const seed: Paper = {
   citationCount: 1,
   venue: "",
   url: "",
-  source: "openalex",
+  source: "s2",
 };
 
 test("an abstract that names the original method counts as medium evidence; uncited papers stay low", async (t) => {
@@ -319,6 +211,38 @@ test("with an S2 key, verified LLM successors are added with their citation sent
         ],
       });
     if (q.includes("bn/citations")) return Response.json({ data: [] });
+    if (q.includes("recommendations/v1/papers/forpaper/bn"))
+      return Response.json({
+        recommendedPapers: [
+          {
+            paperId: "gn",
+            title: "Group Normalization",
+            year: 2018,
+            citationCount: 5000,
+          },
+          {
+            paperId: "far",
+            title: "Cooking Robots",
+            year: 2020,
+            citationCount: 9,
+          },
+        ],
+      });
+    if (q.includes("paper/batch")) {
+      const vec: Record<string, number[]> = {
+        bn: [1, 0],
+        ln: [0.9, 0.3],
+        gn: [0.95, 0.2],
+        far: [0, 1],
+      };
+      return Response.json(
+        JSON.parse(String(init.body)).ids.map((id: string) => ({
+          paperId: id,
+          embedding: { vector: vec[id] },
+          tldr: { text: "tldr " + id },
+        })),
+      );
+    }
     if (q.includes("ln/references"))
       return Response.json({
         data: [
@@ -342,6 +266,12 @@ test("with an S2 key, verified LLM successors are added with their citation sent
   assert.equal(ln.cites, true);
   assert.equal(ln.contexts.length, 1);
   assert.equal(ln.hypothesis, "축 변경");
+  // S2 recommendations are ranked by SPECTER2 similarity; a far-off one drops out.
+  const ids = result!.followups.map((c) => c.paper.id);
+  assert.deepEqual(ids, ["ln", "gn"]);
+  assert.equal(result!.followups[1].proposedBy, "similar");
+  assert.ok(result!.followups[1].paper.similarity! > 0.9);
+  assert.equal(result!.followups[1].paper.tldr, "tldr gn");
 });
 
 import { buildTimeline } from "@/lib/select";
@@ -380,7 +310,7 @@ test("the timeline aims for five papers and marks weaker fills", () => {
   );
 });
 
-test("when S2 and OpenAlex both fail, the LLM lineage found on arXiv still gives a timeline", async (t) => {
+test("when Semantic Scholar fails, the LLM lineage found on arXiv still gives a timeline", async (t) => {
   process.env.DIFFIN_CACHE = await mkdtemp(tmpdir() + "/diffin-");
   process.env.S2_API_KEY = "unit";
   process.env.LLM_API_KEY = "test";
@@ -417,9 +347,6 @@ test("when S2 and OpenAlex both fail, the LLM lineage found on arXiv still gives
     }
     if (url.includes("semanticscholar"))
       return new Response("", { status: 403 });
-    if (url.includes("openalex")) return new Response("", { status: 401 });
-    if (url.includes("crossref"))
-      return Response.json({ message: { items: [] } });
     if (url.includes("export.arxiv.org")) {
       const q = new URL(url).searchParams.get("search_query") || "";
       const hit = Object.entries(entries).find(([title]) => q.includes(title));
@@ -445,5 +372,6 @@ test("when S2 and OpenAlex both fail, the LLM lineage found on arXiv still gives
   const titles = result!.followups.map((c) => c.paper.title);
   assert.ok(titles.includes("FitNets: Hints for Thin Deep Nets"));
   assert.ok(titles.includes("DistilBERT, a distilled version of BERT"));
+  assert.equal(result?.provider, "arxiv");
   assert.ok(result!.followups.every((c) => c.proposedBy === "llm"));
 });

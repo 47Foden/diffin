@@ -1,5 +1,4 @@
 import { searchArxiv } from "./arxiv";
-import { searchCrossref } from "./crossref";
 import { normalize } from "./openreview";
 import { extractPaper } from "./paperParser";
 import { get, set, hash } from "./cache";
@@ -50,9 +49,8 @@ export async function openLineage(
   const titles = plan?.seedCandidates.map((p) => p.title) || [];
   const seedKey = "origin-" + hash(JSON.stringify([term, titles]));
   const previous = await get<Paper>(seedKey, 90);
-  const [base, cross, latest, surveys] = await Promise.all([
+  const [base, latest, surveys] = await Promise.all([
     searchArxiv(term, 15, "relevant"),
-    searchCrossref(term),
     searchArxiv(term, 10),
     searchArxiv(term, 3, "survey"),
   ]);
@@ -60,14 +58,9 @@ export async function openLineage(
   if (!previous && !known) {
     for (const title of titles) {
       if (base.some((p) => normalize(p.title) === normalize(title))) continue;
-      const [arxiv, doi] = await Promise.all([
-        searchArxiv(title, 3, "title"),
-        searchCrossref(title, 3),
-      ]);
+      const arxiv = await searchArxiv(title, 3, "title");
       extra.push(
-        ...[...arxiv, ...doi].filter(
-          (p) => normalize(p.title) === normalize(title),
-        ),
+        ...arxiv.filter((p) => normalize(p.title) === normalize(title)),
       );
     }
   }
@@ -76,13 +69,7 @@ export async function openLineage(
     .slice(0, 2)) {
     extra.push(...(await searchArxiv(query, 5, "relevant")));
   }
-  const papers = mergePapers([
-    ...base,
-    ...latest,
-    ...extra,
-    ...cross,
-    ...surveys,
-  ]);
+  const papers = mergePapers([...base, ...latest, ...extra, ...surveys]);
   const matched = papers
     .filter((p) => titles.some((t) => normalize(t) === normalize(p.title)))
     .sort((a, b) => b.citationCount - a.citationCount);
@@ -152,7 +139,7 @@ export async function openLineage(
       });
   }
   return {
-    provider: "keyword",
+    provider: "arxiv",
     seed,
     seedSource: known
       ? "s2"

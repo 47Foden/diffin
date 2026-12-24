@@ -61,11 +61,9 @@ export function SelectionGuide({
       <span>
         {curated
           ? "데모 출처 · arXiv"
-          : provider === "openalex"
-            ? "Data from OpenAlex · 인용 문장 arXiv"
-            : provider === "keyword" || provider === "open"
-              ? "공개 논문 검색 · arXiv / Crossref"
-              : "Data from Semantic Scholar"}
+          : provider === "arxiv" || provider === "open"
+            ? "공개 논문 검색 · arXiv"
+            : "Data from Semantic Scholar"}
       </span>
       <dialog
         ref={ref}
@@ -83,8 +81,10 @@ export function SelectionGuide({
           후속 연구를 살펴봅니다.
         </p>
         <p>
-          관계(대체·확장)와 근거 신뢰도(인용 문장 &gt; 본문 &gt; 초록),
-          검증·채택·적합성 신호, 인용 수를 점수로 합쳐 최대 5편을 고릅니다.
+          Semantic Scholar에서 출발 논문을 인용한 연구, 유사 논문 추천, LLM이
+          제안하고 S2에서 확인한 후속 연구를 모은 뒤, SPECTER2 임베딩으로 계산한
+          출발 논문과의 유사도를 가장 크게 반영하고 관계(대체·확장)·근거
+          신뢰도·검증·채택·적합성 신호와 인용 수를 더해 최대 5편을 고릅니다.
         </p>
         <p>
           원조 1편에 전환점·표준·최전선을 채우며, 흐름 이해는 전환점을, 최신

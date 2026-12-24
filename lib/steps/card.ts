@@ -103,6 +103,8 @@ export function evidenceFor(
       (p) => p.id === paperId,
     )!;
     add({ paperId, type: "paper", text: p.abstract, url: p.url });
+    if (p.tldr)
+      add({ paperId, type: "paper", text: "TLDR: " + p.tldr, url: p.url });
     for (const text of p.passages || [])
       add({ paperId, type: "paper", text, url: p.url });
     for (const text of data.relations.find((r) => r.paperId === paperId)

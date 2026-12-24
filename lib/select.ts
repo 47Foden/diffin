@@ -50,12 +50,15 @@ export function buildTimeline(
       year: p.year,
       changed: r?.changed || "",
       signals,
+      ...(p.similarity !== undefined ? { similarity: p.similarity } : {}),
     };
   }
   function score(c: Citation) {
     const r = relationOf(c.paper),
       s = evaluate(c.paper).signals;
+    // SPECTER2 similarity to the origin weighs most: the timeline follows its research line.
     return (
+      6 * (c.paper.similarity ?? 0.5) +
       (r ? relationScore[r.relation] : 0) +
       (r?.confidence ? confidenceScore[r.confidence] : 0) +
       Number(s.verified) +

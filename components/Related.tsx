@@ -18,7 +18,7 @@ export function PaperLinks({ paper }: { paper: Paper }) {
           alphaXiv ↗
         </a>
       )}
-      {paper.doi && paper.source !== "crossref" && (
+      {paper.doi && (
         <a
           target="_blank"
           rel="noreferrer"
@@ -32,17 +32,12 @@ export function PaperLinks({ paper }: { paper: Paper }) {
 }
 const whyLabel = {
   keyword: "키워드 일치",
+  similar: "S2 유사 논문",
   cites: "출발 논문을 인용",
   "llm-unverified": "LLM 후보 · 인용 미확인",
 };
 const sourceLabel = (p: Paper) =>
-  p.source === "s2"
-    ? "Semantic Scholar"
-    : p.source === "arxiv"
-      ? "arXiv"
-      : p.source === "openalex"
-        ? "OpenAlex"
-        : "Crossref";
+  p.source === "s2" ? "Semantic Scholar" : "arXiv";
 function Result({
   paper,
   label,
@@ -97,9 +92,8 @@ function Result({
   );
 }
 const intro: Record<string, string> = {
-  keyword: "발전 관계를 확인하지 못한 키워드 검색 결과예요.",
-  open: "발전 관계를 확인하지 못한 키워드 검색 결과예요.",
-  openalex: "인용 관계는 확인했지만 변화 근거가 약한 자료예요.",
+  arxiv: "Semantic Scholar에 연결하지 못해 arXiv에서 찾은 결과예요.",
+  open: "Semantic Scholar에 연결하지 못해 arXiv에서 찾은 결과예요.",
   s2: "인용 관계는 확인했지만 선정 조건을 채우지 못한 자료예요.",
 };
 export default function Related({
@@ -117,7 +111,7 @@ export default function Related({
       <h2 className="mb-2 text-lg font-bold">
         {partial ? "검색된 연구 자료" : "함께 읽을 연구"}
       </h2>
-      <p className="sub mb-5">{intro[data.provider] || intro.keyword}</p>
+      <p className="sub mb-5">{intro[data.provider] || intro.arxiv}</p>
       {partial && (
         <Result
           paper={data.seed}

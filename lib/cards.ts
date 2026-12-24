@@ -66,7 +66,7 @@ export async function generate(q: Input, progress?: (n: number) => void) {
   const used = new Set(data.timeline.map((n) => n.paperId));
   const related = (
     data.open?.related || data.followups.map((c) => c.paper)
-  ).map((p) => ({ ...p, why: why(p, data.provider, data.followups) }));
+  ).map((p) => ({ ...p, why: why(p, data.followups) }));
   const discovery: Discovery = {
     provider: data.provider,
     seed: data.seed,

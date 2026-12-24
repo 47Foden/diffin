@@ -2,7 +2,10 @@ import { get, set, hash } from "./cache";
 import { request, sleep } from "./http";
 import type { Paper, Citation } from "@/types";
 import { normalize } from "./openreview";
-type Raw = Partial<Paper> & { paperId: string };
+type Raw = Partial<Paper> & {
+  paperId: string;
+  externalIds?: { ArXiv?: string } | null;
+};
 function paper(p: Raw): Paper {
   return {
     id: p.paperId,
@@ -13,22 +16,37 @@ function paper(p: Raw): Paper {
     venue: p.venue || "",
     source: "s2",
     url: p.url || "https://www.semanticscholar.org/paper/" + p.paperId,
+    ...(p.externalIds?.ArXiv ? { arxivId: p.externalIds.ArXiv } : {}),
   };
 }
-const fields = "title,year,citationCount,abstract,venue,url";
+const fields = "title,year,citationCount,abstract,venue,url,externalIds";
 let nextRequest = 0;
-async function s2<T>(path: string): Promise<T[]> {
+const key = () => process.env.S2_API_KEY?.trim() || "";
+/** Every S2 call goes through here: one request per second (the key's limit), key in x-api-key. */
+export async function s2json<T>(
+  url: string,
+  init: RequestInit = {},
+): Promise<T> {
   const delay = Math.max(0, nextRequest - Date.now());
-  nextRequest = Date.now() + delay + 1000;
+  nextRequest = Date.now() + delay + 1050;
   if (delay) await sleep(delay);
-  const key = process.env.S2_API_KEY;
   const res = await request(
-    "https://api.semanticscholar.org/graph/v1/paper/" + path,
-    { headers: key ? { "x-api-key": key } : {} },
+    url,
+    {
+      ...init,
+      headers: {
+        ...(key() ? { "x-api-key": key() } : {}),
+        ...(init.body ? { "content-type": "application/json" } : {}),
+      },
+    },
     // Without a key the shared pool is often busy: fail fast and let the caller fall back.
-    key ? 3 : 0,
+    key() ? 3 : 0,
   );
-  return (await res.json()).data || [];
+  return res.json();
+}
+const graph = "https://api.semanticscholar.org/graph/v1/paper/";
+async function s2<T>(path: string): Promise<T[]> {
+  return (await s2json<{ data?: T[] }>(graph + path)).data || [];
 }
 export const byCount = (a: Paper, b: Paper) =>
   b.citationCount - a.citationCount;
@@ -149,4 +167,72 @@ export function findFrontier(citations: Citation[]) {
     .filter((p) => p.year >= year - 2 && p.year <= year)
     .sort((a, b) => score(b) - score(a))
     .slice(0, 3);
+}
+
+/** Papers S2's recommender finds similar to the seed, from all of computer science. */
+export async function recommend(id: string, limit = 50) {
+  const k = "recommend-v1-" + hash(id + ":" + limit);
+  const hit = await get<Paper[]>(k, 7);
+  if (hit) return hit;
+  const body = await s2json<{ recommendedPapers?: Raw[] }>(
+    "https://api.semanticscholar.org/recommendations/v1/papers/forpaper/" +
+      encodeURIComponent(id) +
+      "?from=all-cs&limit=" +
+      limit +
+      "&fields=" +
+      fields,
+  );
+  const rows = (body.recommendedPapers || [])
+    .filter((x) => x.paperId && x.title && x.year)
+    .map(paper);
+  await set(k, rows);
+  return rows;
+}
+
+export function cosine(a: number[], b: number[]) {
+  let dot = 0,
+    na = 0,
+    nb = 0;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+
+/**
+ * SPECTER2 similarity of each paper to the seed and S2's TLDR, in one batch request.
+ * Papers without an embedding keep no similarity.
+ */
+export async function enrich(seed: Paper, papers: Paper[]) {
+  const ids = [...new Set([seed.id, ...papers.map((p) => p.id)])].slice(0, 400);
+  const k = "enrich-v1-" + hash(ids.join(","));
+  type Row = {
+    paperId: string;
+    embedding?: { vector?: number[] } | null;
+    tldr?: { text?: string } | null;
+  } | null;
+  let rows = await get<Row[]>(k, 30);
+  if (!rows) {
+    rows = await s2json<Row[]>(
+      graph + "batch?fields=embedding.specter_v2,tldr",
+      { method: "POST", body: JSON.stringify({ ids }) },
+    );
+    await set(k, rows);
+  }
+  const byId = new Map(rows.filter(Boolean).map((r) => [r!.paperId, r!]));
+  const origin = byId.get(seed.id)?.embedding?.vector;
+  const add = (p: Paper): Paper => {
+    const r = byId.get(p.id);
+    const v = r?.embedding?.vector;
+    return {
+      ...p,
+      ...(r?.tldr?.text ? { tldr: r.tldr.text } : {}),
+      ...(origin && v && p.id !== seed.id
+        ? { similarity: Math.round(cosine(origin, v) * 1000) / 1000 }
+        : {}),
+    };
+  };
+  return { seed: add(seed), papers: papers.map(add) };
 }

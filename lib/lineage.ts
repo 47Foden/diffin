@@ -1,10 +1,9 @@
 import { get, set, hash } from "./cache";
 import { resolveSeed, makeQueries, proposeLineage } from "./steps/queries";
-import { verifyLineage } from "./steps/verify";
 import { proposalOnOpenSources } from "./steps/proposalOpen";
-import { citations, proposedOnS2 } from "./semanticScholar";
-import { normalize } from "./openreview";
+import { citations, proposedOnS2, recommend, enrich } from "./semanticScholar";
 import { openLineage } from "./openLineage";
+import { normalize } from "./openreview";
 import type { Paper, Citation, Provider } from "@/types";
 export type Lineage = {
   provider: Provider;
@@ -14,19 +13,145 @@ export type Lineage = {
   followups: Citation[];
   open?: { survey: Paper | null; related: Paper[]; arxiv: Paper[] };
 };
+
+/** Below this SPECTER2 similarity a paper is unlikely to be on the same research line. */
+export const MIN_SIMILARITY = 0.6;
+const MAX_CANDIDATES = 25;
+
+function dedupe(rows: Citation[]) {
+  const seen = new Set<string>();
+  return rows.filter((c) => {
+    const k = normalize(c.paper.title);
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /**
- * Search order:
- * 1) Semantic Scholar (with key, retries) 2) Semantic Scholar (no key, one try)
- * 3) OpenAlex citation graph + verified LLM lineage proposal
- * 4) arXiv/Crossref keyword search — only for the "related" list, never a verified lineage.
+ * Semantic Scholar lineage: citing papers (with citation sentences), the LLM's proposed
+ * successors verified on S2, and S2's recommended similar papers. All are ranked by SPECTER2
+ * similarity to the origin, so the timeline keeps the papers closest to its research line.
  */
+async function fromS2(
+  concept: string,
+  learnedContext: string | undefined,
+  plan: Awaited<ReturnType<typeof makeQueries>>,
+  proposal: Awaited<ReturnType<typeof proposeLineage>>,
+  progress?: (n: number) => void,
+): Promise<{ result: Lineage | null; seed?: Paper }> {
+  const source = await resolveSeed(concept, learnedContext, plan);
+  if (!source) return { result: null };
+  progress?.(1);
+  const seed = source.seed;
+  const cited = await citations(seed.id);
+  const proposed = await proposedOnS2(proposal?.successors || [], seed);
+  const similar = await recommend(seed.id, 50).catch((e) => {
+    console.warn("S2 recommendations", String(e));
+    return [] as Paper[];
+  });
+  let rows = dedupe([
+    ...proposed,
+    ...cited,
+    ...similar
+      .filter((p) => p.year >= seed.year - 1)
+      .map((paper) => ({
+        paper,
+        contexts: [],
+        intents: [],
+        isInfluential: false,
+        proposedBy: "similar" as const,
+      })),
+  ]).filter((c) => c.paper.id !== seed.id);
+  let origin = seed;
+  try {
+    const e = await enrich(
+      seed,
+      rows.map((c) => c.paper),
+    );
+    origin = e.seed;
+    rows = rows.map((c, i) => ({ ...c, paper: e.papers[i] }));
+  } catch (e) {
+    console.warn(
+      "S2 embeddings unavailable, ranking without similarity",
+      String(e),
+    );
+  }
+  const sim = (c: Citation) => c.paper.similarity;
+  rows = rows
+    // Far-off papers drop out, unless the LLM named them or they quote the origin.
+    .filter(
+      (c) =>
+        sim(c) === undefined ||
+        sim(c)! >= MIN_SIMILARITY ||
+        c.proposedBy === "llm" ||
+        c.contexts.length > 0,
+    )
+    .sort(
+      (a, b) =>
+        Number(b.proposedBy === "llm") - Number(a.proposedBy === "llm") ||
+        (sim(b) ?? 0.5) - (sim(a) ?? 0.5) ||
+        b.paper.citationCount - a.paper.citationCount,
+    )
+    .slice(0, MAX_CANDIDATES);
+  if (!rows.length) return { result: null, seed: origin };
+  return {
+    seed: origin,
+    result: { ...source, seed: origin, provider: "s2", followups: rows },
+  };
+}
+
+/** arXiv only: the LLM lineage found by exact title, plus keyword results. */
+async function fromArxiv(
+  concept: string,
+  plan: Awaited<ReturnType<typeof makeQueries>>,
+  proposal: Awaited<ReturnType<typeof proposeLineage>>,
+  known?: Paper,
+  progress?: (n: number) => void,
+): Promise<Lineage | null> {
+  const open = proposal?.successors.length
+    ? await proposalOnOpenSources(proposal, known || null, [])
+    : null;
+  const seed = known || open?.seed || undefined;
+  const keyword = await openLineage(
+    concept,
+    plan,
+    seed ? undefined : progress,
+    seed,
+  );
+  if (seed) progress?.(1);
+  const followups = dedupe([
+    ...(open?.followups || []),
+    ...(keyword?.followups || []),
+  ]);
+  const origin = seed || keyword?.seed;
+  if (!origin) return null;
+  return {
+    provider: "arxiv",
+    seed: origin,
+    seedSource: known
+      ? "s2"
+      : open?.seed
+        ? "llm-verified"
+        : keyword?.seedSource || "fallback",
+    englishTerm: plan?.englishTerm || concept,
+    followups,
+    open: {
+      survey: keyword?.open?.survey || null,
+      related: followups.map((c) => c.paper),
+      arxiv: keyword?.open?.arxiv || [],
+    },
+  };
+}
+
+/** Semantic Scholar first; arXiv is the only fallback. */
 async function loadLineage(
   concept: string,
   learnedContext?: string,
   progress?: (stage: number) => void,
 ) {
   const key =
-    "lineage-v6-" +
+    "lineage-v7-" +
     hash(
       JSON.stringify([
         concept,
@@ -56,90 +181,25 @@ async function loadLineage(
   };
   let known: Paper | undefined;
   try {
-    const source = await resolveSeed(concept, learnedContext, plan);
-    if (source) {
-      known = source.seed;
-      progress?.(1);
-      const cited = await citations(known.id);
-      // The citation sample can miss the well-known successors: add the verified LLM lineage.
-      const proposed = await proposedOnS2(proposal?.successors || [], known);
-      const seen = new Set(proposed.map((c) => normalize(c.paper.title)));
-      const followups = [
-        ...proposed,
-        ...cited.filter((c) => !seen.has(normalize(c.paper.title))),
-      ];
-      if (followups.length >= 2 || followups.some((c) => c.contexts.length)) {
-        const result: Lineage = { ...source, provider: "s2", followups };
-        await set(key, result);
-        return result;
-      }
+    const s2 = await fromS2(concept, learnedContext, plan, proposal, progress);
+    known = s2.seed;
+    const rows = s2.result?.followups || [];
+    if (
+      s2.result &&
+      (rows.length >= 2 || rows.some((c) => c.contexts.length))
+    ) {
+      await set(key, s2.result);
+      return s2.result;
     }
   } catch (e) {
     console.warn(
       "Semantic Scholar unavailable" +
-        (process.env.S2_API_KEY ? "" : " without a key") +
-        ", switching to OpenAlex",
+        (process.env.S2_API_KEY ? "" : " (no S2_API_KEY)") +
+        ", falling back to arXiv:",
       String(e),
     );
   }
-  const graph = await verifyLineage(
-    concept,
-    plan,
-    proposal,
-    known ? undefined : progress,
-    known,
-  );
-  if (graph && graph.followups.length >= 2) {
-    await set(key, graph);
-    return graph;
-  }
-  // Citation APIs gave too little: keep the LLM lineage papers that exist on arXiv/Crossref,
-  // so there is always a timeline to show.
-  let base: Lineage | null = graph;
-  if (proposal?.successors.length) {
-    const open = await proposalOnOpenSources(
-      proposal,
-      known || graph?.seed || null,
-      (graph?.followups || []).map((c) => normalize(c.paper.title)),
-    );
-    if (open.seed && (open.followups.length || graph?.followups.length)) {
-      progress?.(1);
-      base = {
-        provider: graph?.provider || "keyword",
-        seed: open.seed,
-        seedSource: known ? "s2" : graph?.seedSource || "llm-verified",
-        englishTerm: plan?.englishTerm || concept,
-        followups: [...open.followups, ...(graph?.followups || [])],
-        open: {
-          survey: graph?.open?.survey || null,
-          related: [
-            ...open.followups.map((c) => c.paper),
-            ...(graph?.open?.related || []),
-          ],
-          arxiv: graph?.open?.arxiv || [],
-        },
-      };
-      if (base.followups.length >= 2) {
-        await set(key, base);
-        return base;
-      }
-    }
-  }
-  const keyword = await openLineage(
-    concept,
-    plan,
-    known || base ? undefined : progress,
-    known || base?.seed,
-  );
-  if (keyword && base) {
-    const seen = new Set(base.followups.map((c) => normalize(c.paper.title)));
-    keyword.followups = [
-      ...base.followups,
-      ...keyword.followups.filter((c) => !seen.has(normalize(c.paper.title))),
-    ];
-    keyword.seedSource = base.seedSource;
-  }
-  const result = keyword || base;
+  const result = await fromArxiv(concept, plan, proposal, known, progress);
   if (result?.followups.length) await set(key, result);
   return result;
 }

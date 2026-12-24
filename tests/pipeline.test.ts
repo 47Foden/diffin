@@ -80,18 +80,6 @@ for (const open of [false, true])
           if (open) {
             if (url.includes("semanticscholar"))
               throw Error("Unexpected S2 request");
-            if (url.includes("crossref.org"))
-              return Response.json({
-                message: {
-                  items: [0, 1, 2, 3].map((i) => ({
-                    title: [paper(i).title],
-                    DOI: "10.1/" + i,
-                    published: { "date-parts": [[paper(i).year]] },
-                    type: "proceedings-article",
-                    "container-title": ["ICML"],
-                  })),
-                },
-              });
             if (url.includes("export.arxiv.org"))
               return new Response(
                 "<feed>" +
@@ -147,7 +135,7 @@ for (const open of [false, true])
       assert.equal(events.at(-1).data.timeline.length, 4);
       assert.equal(
         events.at(-1).data.discovery.provider,
-        open ? "keyword" : "s2",
+        open ? "arxiv" : "s2",
       );
       if (open)
         assert.equal(

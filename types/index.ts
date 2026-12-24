@@ -6,13 +6,15 @@ export type Paper = {
   citationCount: number;
   venue: string;
   url: string;
-  source: "s2" | "arxiv" | "crossref" | "openalex";
+  source: "s2" | "arxiv";
   doi?: string;
   passages?: string[];
   /** arXiv ID when the paper also exists on arXiv (used to read its full text). */
   arxivId?: string;
-  /** OpenAlex IDs of the works this paper cites. */
-  refs?: string[];
+  /** S2 TLDR (one-sentence summary), when S2 has one. */
+  tldr?: string;
+  /** SPECTER2 cosine similarity to the origin paper (S2 embeddings), 0–1. */
+  similarity?: number;
 };
 export type Citation = {
   paper: Paper;
@@ -21,7 +23,7 @@ export type Citation = {
   isInfluential: boolean;
   origin?: "html" | "pdf";
   /** Who suggested this follow-up: the LLM lineage proposal or the citation graph. */
-  proposedBy?: "llm" | "graph";
+  proposedBy?: "llm" | "graph" | "similar";
   /** Whether the follow-up was confirmed to cite the seed. Undefined means it came from a citation API. */
   cites?: boolean;
   /** LLM hypothesis of what changed (unverified). */
@@ -51,6 +53,8 @@ export type TimelineNode = {
   changed: string;
   signals: Signals;
   relaxed?: boolean;
+  /** SPECTER2 similarity to the origin, when S2 has embeddings. */
+  similarity?: number;
 };
 export type Evidence = {
   id: string;
@@ -61,15 +65,15 @@ export type Evidence = {
   paperId?: string;
 };
 export type Purpose = "flow" | "latest";
-export type Provider = "s2" | "openalex" | "keyword";
+export type Provider = "s2" | "arxiv";
 export type RelatedPaper = Paper & {
   /** Why it is listed: keyword match, cites the seed, or an LLM suggestion whose citation was not confirmed. */
-  why?: "keyword" | "cites" | "llm-unverified";
+  why?: "keyword" | "cites" | "llm-unverified" | "similar";
   /** One-line Korean description written from the abstract. */
   ko?: string;
 };
 export type Discovery = {
-  /** "open" is the legacy name of the keyword provider in saved snapshots. */
+  /** "open" is the legacy name of the arXiv provider in saved snapshots. */
   provider: Provider | "open";
   seed: Paper;
   seedSource: string;

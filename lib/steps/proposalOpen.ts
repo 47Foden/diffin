@@ -1,27 +1,23 @@
 import { searchArxiv } from "../arxiv";
-import { searchCrossref } from "../crossref";
 import { normalize } from "../openreview";
 import { extractPaper } from "../paperParser";
 import { get, set, hash } from "../cache";
 import type { Paper, Citation } from "@/types";
 import type { Proposal } from "./queries";
 
-/** The exact title on arXiv, else on Crossref. Returns null when neither has it. */
+/** The exact title on arXiv, or null. */
 export async function findOpen(title: string): Promise<Paper | null> {
   const key = normalize(title);
-  const arxiv = (await searchArxiv(title, 3, "title")).find(
-    (p) => normalize(p.title) === key,
-  );
-  if (arxiv) return arxiv;
   return (
-    (await searchCrossref(title, 3)).find((p) => normalize(p.title) === key) ||
-    null
+    (await searchArxiv(title, 3, "title")).find(
+      (p) => normalize(p.title) === key,
+    ) || null
   );
 }
 
 /**
- * Last line of defence when the citation APIs are unavailable: keep every LLM-proposed
- * paper that exists on arXiv or Crossref. Whether it cites the seed is checked from the
+ * Fallback when Semantic Scholar is unavailable: keep every LLM-proposed paper that
+ * exists on arXiv. Whether it cites the seed is checked from the
  * arXiv full text when possible; otherwise it stays unchecked (and is shown as weaker).
  */
 export async function proposalOnOpenSources(
@@ -31,7 +27,7 @@ export async function proposalOnOpenSources(
   timeLimit = 25000,
 ): Promise<{ seed: Paper | null; followups: Citation[] }> {
   const k =
-    "proposal-open-v1-" +
+    "proposal-arxiv-v2-" +
     hash(JSON.stringify([proposal, seed?.id || null, skip]));
   const hit = await get<{ seed: Paper | null; followups: Citation[] }>(k, 7);
   if (hit) return hit;

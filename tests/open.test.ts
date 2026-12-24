@@ -40,7 +40,7 @@ test("metadata enrichment preserves arXiv source and early date", () => {
   const papers = mergePapers([
     {
       ...seed,
-      source: "crossref",
+      source: "s2",
       title: seed.title + "!",
       year: 2021,
       doi: "10.1/test",
@@ -63,9 +63,7 @@ test("missing S2 key, exhausted 429s and cached open lineage work without fabric
       s2++;
       return new Response("", { status: 429, headers: { "retry-after": "0" } });
     }
-    if (url.includes("crossref")) return new Response("", { status: 503 });
     if (url.includes("openreview")) return Response.json({ notes: [] });
-    if (url.includes("openalex")) return Response.json({ results: [] });
     if (url.includes("/html/")) return new Response(html);
     assert.ok(url.includes("export.arxiv.org"));
     return new Response(
@@ -73,7 +71,7 @@ test("missing S2 key, exhausted 429s and cached open lineage work without fabric
     );
   });
   const result = await lineage(seed.title);
-  assert.equal(result?.provider, "keyword");
+  assert.equal(result?.provider, "arxiv");
   // Without a key Semantic Scholar is tried once, without retries.
   assert.equal(s2, 1);
   assert.equal(result?.followups[0].origin, "html");

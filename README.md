@@ -16,7 +16,7 @@ npm run dev
 
 | 서버 환경변수 | 용도 |
 | --- | --- |
-| S2_API_KEY | 선택 사항. 설정하면 Semantic Scholar를 우선 사용하고, 생략하면 arXiv·Crossref로 바로 검색합니다. |
+| S2_API_KEY | 권장. Semantic Scholar로 인용·유사도 기반 타임라인을 만듭니다. 없거나 실패하면 arXiv만 대안으로 씁니다. 배포 후 `/api/s2-check`로 키 동작을 확인할 수 있습니다. |
 | LLM_API_KEY | OpenAI Chat Completions용 키. 새 카드 생성, 강의 분석, 후속 질문에 필요합니다. |
 | LLM_MODEL | JSON 객체 출력과 temperature 0을 지원하는 모델. 기본값은 gpt-4.1-mini입니다. |
 | DIFFIN_CACHE | 선택 사항. 런타임 JSON 캐시 경로입니다. 기본값은 로컬 data/cache, Vercel /tmp/diffin입니다. |
@@ -52,12 +52,13 @@ DIFFIN_CACHE="$(mktemp -d)" npm run prewarm
 
 ## 수집과 근거
 
-**Semantic Scholar 승인 대기 중에는 S2_API_KEY를 비워 두세요.** 새 AI 카드에는 LLM_API_KEY만 필요합니다. 논문 수집에는 별도 API 키가 필요 없습니다. 키워드 예시는 `/api/lineage?concept=GPTQ`입니다. 응답의 provider가 open이면 공개 수집 경로, s2이면 Semantic Scholar 인용 경로입니다.
+Semantic Scholar(S2)가 기본 검색 경로이고, arXiv가 유일한 대안입니다. 키워드 예시는 `/api/lineage?concept=GPTQ`입니다. 응답의 provider가 s2이면 Semantic Scholar 경로, arxiv이면 대안 경로입니다. 배포 후 `/api/s2-check`를 열면 키가 동작하는지(status, hint) 확인할 수 있습니다.
 
-1. [Semantic Scholar Graph API](https://api.semanticscholar.org/api-docs/graph) 키가 있으면 실제 검색 결과와 원조 후보의 제목을 대조합니다. 429는 Retry-After에 따라 최대 3회 재시도합니다. 인용 문맥이 있는 influential·methodology 후속 연구를 최대 20편 분류합니다. 키가 없거나 호출이 실패하거나 문맥을 확보하지 못하면 공개 수집을 시도합니다.
-2. [arXiv API](https://info.arxiv.org/help/api/index.html)에서 관련 논문 15편, 최신 논문 10편, 서베이 3편과 검색어 확장 결과를 조회합니다. [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/)에서 정규화 제목이 일치하는 논문의 DOI, 게재처, 인용 수를 보완합니다. 출발 논문의 정확한 제목을 대조하지 못하면 seedSource가 fallback이며 후보로 표시합니다.
+1. [Semantic Scholar Graph API](https://api.semanticscholar.org/api-docs/graph)에서 LLM이 제안한 원조 논문 제목을 대조해 출발 논문을 정합니다. 요청은 키의 한도(초당 1건)에 맞춰 직렬로 보내고, 429는 최대 3회 재시도합니다.
+2. 후속 연구 후보는 S2에서만 모읍니다. ① 출발 논문을 인용한 논문 300건 중 influential 또는 methodology 인용(인용 문장 포함) ② LLM이 제안한 후속 논문을 S2에서 정확한 제목으로 찾고 참고문헌으로 출발 논문 인용 여부와 인용 문장 확인 ③ S2 [Recommendations API](https://api.semanticscholar.org/api-docs/recommendations)의 유사 논문 50편. 후보 전체의 SPECTER2 임베딩과 TLDR을 batch 요청 한 번으로 받아 출발 논문과의 코사인 유사도를 계산하고, 유사도 0.6 미만은 제외(LLM 제안·인용 문장이 있는 논문은 유지)한 뒤 상위 25편을 남깁니다.
+   S2 호출이 실패하면 LLM이 제안한 논문을 [arXiv API](https://info.arxiv.org/help/api/index.html)에서 정확한 제목으로 찾고, arXiv 키워드 검색 결과를 더합니다.
 3. 중복을 제거한 최대 15편 중 arXiv 원문 최대 10편을 조사합니다. HTML 참고문헌 링크를 우선 사용하고, 참고문헌 구조를 찾지 못하면 PDF의 숫자형 인용을 분석합니다. arXiv는 한 프로세스에서 3초 이상 간격으로 직렬 요청합니다. 본문 수집에는 약 41초의 시간 예산을 두며 파일당 최대 12MiB, PDF는 첫 45쪽까지만 처리합니다. 저자·연도형 PDF, 스캔 파일, 길이가 긴 논문 등에서 인용을 놓칠 수 있습니다.
-4. 원문에서 확인한 인용 문장과 초록으로 관계를 판단합니다. 인용 근거를 대조한 대체·확장 관계에 검증·채택·적합성 중 두 신호를 우선 요구합니다. 4편 미만이면 한 신호까지 완화하고 표시합니다. 공개 경로에서는 직접 연결한 본문 인용이 있는 논문을 전환점 후보로 평가하며 Semantic Scholar 영향력 플래그는 부여하지 않습니다. 적합성에는 게재처, 서베이 또는 본문 발췌와 1,500자 이하의 초록을 사용합니다.
+4. 인용 문장·본문·초록으로 관계(대체·확장·비교·단순 언급)와 근거 신뢰도를 판단합니다. 타임라인은 원조 포함 최대 5편이며, SPECTER2 유사도를 가장 크게 반영하고 관계·신뢰도·검증·채택·적합성 신호와 인용 수를 더한 점수로 고릅니다. 근거가 약한 논문으로 채운 자리는 '근거 약함'으로 표시합니다. 공개 경로에서는 직접 연결한 본문 인용이 있는 논문을 전환점 후보로 평가하며 Semantic Scholar 영향력 플래그는 부여하지 않습니다. 적합성에는 게재처, 서베이 또는 본문 발췌와 1,500자 이하의 초록을 사용합니다.
 5. [OpenReview](https://docs.openreview.net/)의 제목 일치 공개 리뷰와 수동 자료를 보완합니다. `data/adoption.json`은 paperTitle과 adoptedBy 배열(name, source, url), `data/explainers.json`은 paperTitle, text, url 객체입니다. alphaXiv는 arXiv 논문에 대한 추가 열람 링크입니다.
 6. POST /api/card는 JSON 또는 Accept: text/event-stream을 지원합니다. 카드가 완성되지 않으면 저장본 또는 확보된 논문 목록을 보여줍니다. HTTP 422 또는 SSE status 422의 data.discovery에 관련 연구가 포함될 수 있습니다. POST /api/chat은 최근 6개 대화와 캐시된 카드 근거만 사용합니다.
 

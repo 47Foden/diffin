@@ -51,164 +51,146 @@ const roleLine: Record<Role, string> = {
   표준: "border-standard",
   최전선: "border-dashed border-frontier",
 };
-/** The development timeline, always visible; each step jumps to its paper below. */
-function Flow({ card }: { card: Card }) {
-  const go = (id: string) =>
-    document
-      .getElementById("paper-" + id)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+/** The development timeline comes first; choosing a step shows that paper's digest below. */
+function Lineage({ card }: { card: Card }) {
+  const [selected, select] = useState(card.timeline[0]?.paperId || "");
   const lecture = card.evidences.find((e) => e.type === "lecture");
-  return (
-    <section className="border-t pt-6">
-      <h2 className="mb-1 text-lg font-bold">발전 흐름</h2>
-      <p className="sub mb-5 text-sm">
-        {lecture ? "강의 p." + lecture.page + "에서 출발 · " : ""}
-        연도순 {card.timeline.length}편 · 누르면 아래 논문 정리로 이동해요
-      </p>
-      <ol className="flex snap-x gap-3 overflow-x-auto pb-2">
-        {card.timeline.map((n, i) => {
-          const row = card.layer4.find((r) => r.paperId === n.paperId);
-          return (
-            <li
-              key={n.paperId}
-              className="relative min-w-[150px] flex-1 snap-start"
-            >
-              {i < card.timeline.length - 1 && (
-                <i className="absolute left-[calc(50%+10px)] top-[9px] h-px w-[calc(100%-8px)] bg-line" />
-              )}
-              <button
-                onClick={() => go(n.paperId)}
-                className="w-full text-left"
-              >
-                <span className="mb-3 flex justify-center">
-                  <i
-                    className={
-                      "relative z-10 size-[18px] rounded-full border-[3px] bg-paper " +
-                      roleLine[n.role]
-                    }
-                  />
-                </span>
-                <span
-                  className={
-                    "block h-full rounded-panel border-t-4 bg-canvas p-3 hover:bg-accent/5 " +
-                    roleLine[n.role]
-                  }
-                >
-                  <span className="flex items-center gap-2">
-                    <strong>{n.year}</strong>
-                    <Badge role={n.role} />
-                  </span>
-                  <span
-                    className="mt-2 line-clamp-2 font-mono text-xs font-semibold"
-                    title={n.title}
-                  >
-                    {n.title}
-                  </span>
-                  <span className="sub mt-2 line-clamp-3 block text-xs">
-                    {row?.oneLineKo || n.changed}
-                  </span>
-                  {n.relaxed && (
-                    <span className="sub mt-2 inline-block rounded bg-line/60 px-1.5 text-[11px]">
-                      근거 약함
-                    </span>
-                  )}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-/** One digest per paper, in timeline order. */
-function Papers({ card }: { card: Card }) {
-  const [closed, setClosed] = useState<string[]>([]);
+  const n = card.timeline.find((x) => x.paperId === selected);
+  const row = card.layer4.find((r) => r.paperId === selected);
   const first = (id: string, type: string) =>
     card.evidences.find((e) => e.paperId === id && e.type === type);
+  const url = n && first(n.paperId, "paper")?.url;
+  const quotes = card.evidences.filter(
+    (e) => e.type === "citation" && e.paperId === selected,
+  );
+  function choose(id: string) {
+    select(id);
+    requestAnimationFrame(() =>
+      document
+        .getElementById("paper-detail")
+        ?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+    );
+  }
   return (
-    <section className="mt-8 border-t pt-6">
-      <h2 className="mb-4 text-lg font-bold">논문별 정리</h2>
-      {card.timeline.map((n) => {
-        const row = card.layer4.find((r) => r.paperId === n.paperId);
-        const open = !closed.includes(n.paperId);
-        const url = first(n.paperId, "paper")?.url;
-        const quotes = card.evidences.filter(
-          (e) => e.type === "citation" && e.paperId === n.paperId,
-        );
-        return (
-          <article
-            id={"paper-" + n.paperId}
-            key={n.paperId}
-            className="mb-4 scroll-mt-4 rounded-panel border p-4 sm:p-5"
-          >
-            <button
-              className="w-full text-left"
-              aria-expanded={open}
-              onClick={() =>
-                setClosed(
-                  open
-                    ? [...closed, n.paperId]
-                    : closed.filter((x) => x !== n.paperId),
-                )
-              }
-            >
-              <span className="flex items-center gap-2">
-                <Badge role={n.role} />
-                <span className="sub">{n.year}</span>
-                {n.relaxed && (
-                  <span className="sub rounded bg-line/60 px-2 text-xs">
-                    근거 약함
+    <>
+      <section className="border-t pt-6">
+        <h2 className="mb-1 text-lg font-bold">발전 흐름</h2>
+        <p className="sub mb-5 text-sm">
+          {lecture ? "강의 p." + lecture.page + "에서 출발 · " : ""}
+          연도순 {card.timeline.length}편 · 논문을 누르면 아래에 정리가 열려요
+        </p>
+        <ol className="flex snap-x gap-3 overflow-x-auto pb-2" role="tablist">
+          {card.timeline.map((t, i) => {
+            const r = card.layer4.find((x) => x.paperId === t.paperId);
+            const on = t.paperId === selected;
+            return (
+              <li
+                key={t.paperId}
+                className="relative min-w-[150px] flex-1 snap-start"
+              >
+                {i < card.timeline.length - 1 && (
+                  <i className="absolute left-[calc(50%+10px)] top-[9px] h-px w-[calc(100%-8px)] bg-line" />
+                )}
+                <button
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => choose(t.paperId)}
+                  className="w-full text-left"
+                >
+                  <span className="mb-3 flex justify-center">
+                    <i
+                      className={
+                        "relative z-10 size-[18px] rounded-full border-[3px] bg-paper " +
+                        roleLine[t.role] +
+                        (on ? " ring-4 ring-accent/25" : "")
+                      }
+                    />
                   </span>
-                )}
-                <ChevronDown
-                  size={16}
-                  className={"ml-auto text-muted " + (open ? "rotate-180" : "")}
-                />
-              </span>
-              <span className="mt-2 block font-mono text-sm font-bold">
-                {n.title}
-              </span>
-            </button>
-            {open && (
-              <>
-                <Summary row={row} abstract={first(n.paperId, "paper")?.text} />
-                <div className="mt-4 border-t pt-3">
-                  <SignalBadges signals={n.signals} />
-                </div>
-                {quotes.slice(0, 2).map((e) => (
-                  <blockquote
-                    className="sub mt-3 border-l-2 pl-3 text-xs"
-                    key={e.id}
+                  <span
+                    className={
+                      "block h-full rounded-panel border-t-4 p-3 " +
+                      roleLine[t.role] +
+                      (on
+                        ? " bg-paper shadow-md ring-1 ring-accent/40"
+                        : " bg-canvas hover:bg-accent/5")
+                    }
                   >
-                    {e.text}
-                  </blockquote>
-                ))}
-                {url && /^https:\/\//.test(url) && (
-                  <div className="mt-3 flex gap-4 text-sm text-accent">
-                    <a href={url} target="_blank" rel="noreferrer">
-                      논문 원문 ↗
-                    </a>
-                    {url.startsWith("https://arxiv.org/abs/") && (
-                      <a
-                        target="_blank"
-                        rel="noreferrer"
-                        href={
-                          "https://www.alphaxiv.org/abs/" +
-                          encodeURIComponent(url.split("/").pop()!)
-                        }
-                      >
-                        alphaXiv ↗
-                      </a>
+                    <span className="flex items-center gap-2">
+                      <strong>{t.year}</strong>
+                      <Badge role={t.role} />
+                    </span>
+                    <span
+                      className="mt-2 line-clamp-2 font-mono text-xs font-semibold"
+                      title={t.title}
+                    >
+                      {t.title}
+                    </span>
+                    <span className="sub mt-2 line-clamp-3 block text-xs">
+                      {r?.oneLineKo || t.changed}
+                    </span>
+                    {t.similarity !== undefined && t.role !== "원조" && (
+                      <span className="mt-2 flex items-center gap-1.5 text-[11px]">
+                        <span className="sub">유사도</span>
+                        <span className="h-1.5 flex-1 rounded-full bg-line">
+                          <span
+                            className="block h-full rounded-full bg-accent"
+                            style={{
+                              width: Math.round(t.similarity * 100) + "%",
+                            }}
+                          />
+                        </span>
+                        <span className="font-mono">
+                          {Math.round(t.similarity * 100)}
+                        </span>
+                      </span>
                     )}
-                  </div>
-                )}
-              </>
+                    {t.relaxed && (
+                      <span className="sub mt-2 inline-block rounded bg-line/60 px-1.5 text-[11px]">
+                        근거 약함
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      {n && (
+        <section
+          id="paper-detail"
+          role="tabpanel"
+          className="mt-6 scroll-mt-4 rounded-panel border p-4 sm:p-6"
+        >
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge role={n.role} />
+            <span className="sub">{n.year}</span>
+            {n.relaxed && (
+              <span className="sub rounded bg-line/60 px-2 text-xs">
+                근거 약함
+              </span>
             )}
-          </article>
-        );
-      })}
-    </section>
+          </span>
+          <h3 className="mt-2 font-mono text-base font-bold">{n.title}</h3>
+          <Summary row={row} abstract={first(n.paperId, "paper")?.text} />
+          <div className="mt-5 border-t pt-3">
+            <SignalBadges signals={n.signals} />
+          </div>
+          {quotes.slice(0, 2).map((e) => (
+            <blockquote className="sub mt-3 border-l-2 pl-3 text-xs" key={e.id}>
+              {e.text}
+            </blockquote>
+          ))}
+          {url && /^https:\/\//.test(url) && (
+            <div className="mt-3 flex gap-4 text-sm text-accent">
+              <a href={url} target="_blank" rel="noreferrer">
+                논문 원문 ↗
+              </a>
+            </div>
+          )}
+        </section>
+      )}
+    </>
   );
 }
 export default function ChangeCard({
@@ -235,8 +217,7 @@ export default function ChangeCard({
           {layer1.text}
           <Cite ids={layer1.evidenceIds} />
         </h1>
-        <Flow card={card} />
-        <Papers card={card} />
+        <Lineage card={card} />
         {l && (
           <Layer number={2} title="핵심 변화 한눈에 · 왜 바뀌었나?">
             <div className="grid items-center gap-3 md:grid-cols-[1fr_auto_1fr]">
