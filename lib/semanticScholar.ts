@@ -2,6 +2,7 @@ import { get, set, hash } from "./cache";
 import { request, sleep } from "./http";
 import type { Paper, Citation } from "@/types";
 import { normalize } from "./openreview";
+import { sameTitle } from "./titles";
 type Raw = Partial<Paper> & {
   paperId: string;
   externalIds?: { ArXiv?: string } | null;
@@ -98,18 +99,41 @@ export async function citations(id: string) {
   await set(k, rows);
   return rows;
 }
+export type Reference = {
+  paperId: string;
+  contexts: string[];
+  intents: string[];
+  isInfluential: boolean;
+};
+/** The papers a paper cites (its reference list), with how it cites each. */
+export async function referencesOf(id: string): Promise<Reference[]> {
+  const k = "references-v1-" + hash(id);
+  const hit = await get<Reference[]>(k, 30);
+  if (hit) return hit;
+  const rows = (
+    await s2<{
+      citedPaper?: { paperId?: string };
+      contexts?: string[];
+      intents?: string[];
+      isInfluential?: boolean;
+    }>(
+      encodeURIComponent(id) +
+        "/references?fields=contexts,intents,isInfluential,paperId&limit=1000",
+    )
+  )
+    .filter((r) => r.citedPaper?.paperId)
+    .map((r) => ({
+      paperId: r.citedPaper!.paperId!,
+      contexts: r.contexts || [],
+      intents: r.intents || [],
+      isInfluential: !!r.isInfluential,
+    }));
+  await set(k, rows);
+  return rows;
+}
 /** How a paper cites the seed (contexts, intents), or null when it does not cite it. */
 async function referenceTo(id: string, seedId: string) {
-  const refs = await s2<{
-    citedPaper?: { paperId?: string };
-    contexts?: string[];
-    intents?: string[];
-    isInfluential?: boolean;
-  }>(
-    encodeURIComponent(id) +
-      "/references?fields=contexts,intents,isInfluential,paperId&limit=1000",
-  );
-  return refs.find((r) => r.citedPaper?.paperId === seedId) || null;
+  return (await referencesOf(id)).find((r) => r.paperId === seedId) || null;
 }
 /**
  * The lineage the LLM proposed, checked on Semantic Scholar: the title must exist exactly,
@@ -125,8 +149,8 @@ export async function proposedOnS2(
   const rows: Citation[] = [];
   for (const s of successors) {
     try {
-      const p = (await search(s.title)).find(
-        (x) => normalize(x.title) === normalize(s.title),
+      const p = (await search(s.title)).find((x) =>
+        sameTitle(x.title, s.title),
       );
       if (!p || p.id === seed.id || p.year < seed.year - 1) continue;
       const ref = await referenceTo(p.id, seed.id);

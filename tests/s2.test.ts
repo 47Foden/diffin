@@ -80,7 +80,7 @@ test("numbers must appear in the cited evidence", () => {
   assert.ok(!numberInText(80.1, "accuracy improves to 79.9"));
 });
 
-test("a card keeps grounded papers, drops invented numbers and survives one ungrounded paper", async (t) => {
+test("each paper gets its own digest; invented numbers and names are dropped", async (t) => {
   process.env.LLM_API_KEY = "test";
   const timeline: TimelineNode[] = ["p1", "p2"].map((paperId, i) => ({
     paperId,
@@ -148,17 +148,25 @@ test("a card keeps grounded papers, drops invented numbers and survives one ungr
     limitationSource: "review",
     evidenceIds,
   });
-  t.mock.method(globalThis, "fetch", async () =>
-    llm({
-      layer1: { text: "배치에서 층으로 바뀌었다", evidenceIds: ["E1"] },
-      layer2: null,
-      layer4: [digest("p1", ["E1"]), digest("p2", ["E9"])],
-    }),
-  );
+  t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (body.messages[0].content.includes("머리말"))
+      return llm({
+        layer1: { text: "배치에서 층으로 바뀌었다", evidenceIds: ["E1"] },
+        layer2: null,
+      });
+    const { paper } = JSON.parse(body.messages[1].content);
+    // The second paper cites an evidence ID that does not exist.
+    return llm(digest(paper.title, paper.title === "p1" ? ["E1"] : ["E9"]));
+  });
   const card = await writeCard("BatchNorm", timeline, evidences);
   assert.ok(card);
   assert.equal(card.layer2, null);
-  assert.equal(card.layer4.length, 1);
+  // Both papers keep a digest; the invented ID is replaced by the paper's own evidence.
+  assert.equal(card.layer4.length, 2);
+  assert.deepEqual(card.layer4[1].evidenceIds, ["E2"]);
+  // E2 has no numbers: the copied 76.3 is dropped there.
+  assert.deepEqual(card.layer4[1].keyNumbers, []);
   const row = card.layer4[0];
   assert.deepEqual(
     row.keyNumbers?.map((k) => k.value),
@@ -374,4 +382,43 @@ test("when Semantic Scholar fails, the LLM lineage found on arXiv still gives a 
   assert.ok(titles.includes("DistilBERT, a distilled version of BERT"));
   assert.equal(result?.provider, "arxiv");
   assert.ok(result!.followups.every((c) => c.proposedBy === "llm"));
+});
+
+test("timeline steps carry checked citation links to the origin and earlier steps", () => {
+  const year = new Date().getFullYear();
+  const mk = (id: string, y: number, refs: string[], cites?: boolean) => ({
+    paper: { ...seed, id, title: id, year: y, refs, similarity: 0.9 },
+    contexts: [],
+    intents: [],
+    isInfluential: false,
+    proposedBy: "similar" as const,
+    ...(cites === undefined ? {} : { cites }),
+  });
+  const cs = [
+    mk("a", year - 8, ["s"], true),
+    mk("b", year - 5, ["s", "a"], true),
+    mk("c", year - 1, ["b"], false),
+  ];
+  const rs = cs.map((c) => ({
+    paperId: c.paper.id,
+    relation: "확장" as const,
+    changed: "변화 " + c.paper.id,
+    reason: "",
+    evidence: ["x"],
+    confidence: "medium" as const,
+  }));
+  const nodes = buildTimeline(
+    { ...seed, year: year - 10 },
+    cs,
+    rs,
+    null,
+    [],
+    {},
+    {},
+    "flow",
+  );
+  const by = (id: string) => nodes.find((n) => n.paperId === id)!;
+  assert.deepEqual(by("a").cites, { origin: true });
+  assert.deepEqual(by("b").cites, { origin: true, previous: "a" });
+  assert.deepEqual(by("c").cites, { origin: false, previous: "b" });
 });

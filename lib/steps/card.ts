@@ -9,70 +9,6 @@ import type {
 import { callJSON } from "../llm";
 import type { research } from "../pipeline";
 import explainers from "@/data/explainers.json";
-const text = z.string().trim().min(1),
-  ids = z.array(text);
-const short = z.string().trim();
-const list = z.array(short).max(5).default([]);
-const output = z.object({
-  layer1: z.object({ text, evidenceIds: ids }),
-  layer2: z
-    .object({
-      problem: text,
-      solution: text,
-      terms: z
-        .array(
-          z.object({
-            term: text,
-            desc: text,
-            lecturePage: z.number().int().nullable().optional(),
-          }),
-        )
-        .max(5)
-        .default([]),
-      quiz: z.object({ question: text, answer: z.boolean(), explain: text }),
-      evidenceIds: ids,
-    })
-    .nullable(),
-  layer4: z.array(
-    z.object({
-      paperId: text,
-      role: z.enum(["원조", "전환점", "표준", "최전선"]),
-      tldrEn: short.default(""),
-      oneLineKo: short.default(""),
-      flow: z
-        .object({
-          background: short,
-          steps: z.array(short).max(5).default([]),
-          conclusion: short,
-        })
-        .nullable()
-        .optional(),
-      beforeAfter: z
-        .object({ before: short, after: short, changedPart: short })
-        .nullable()
-        .optional(),
-      keyNumbers: z
-        .array(
-          z.object({
-            metric: short,
-            baseline: z.number().nullable(),
-            value: z.number(),
-            unit: short.default(""),
-            higherIsBetter: z.boolean().default(true),
-            evidenceId: short,
-          }),
-        )
-        .max(5)
-        .default([]),
-      setup: z
-        .object({ datasets: list, models: list, comparedWith: list })
-        .default({ datasets: [], models: [], comparedWith: [] }),
-      limitations: list,
-      limitationSource: z.enum(["review", "author"]).nullable().default(null),
-      evidenceIds: ids,
-    }),
-  ),
-});
 const cut = (s: string, n: number) =>
   s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
 const words = (s: string, n: number) => {
@@ -135,52 +71,296 @@ export function evidenceFor(
     });
   return rows;
 }
+// Lenient parsing: a field the model gets wrong falls back instead of failing the card.
+const str = z.string().trim().catch("");
+const strs = z
+  .array(z.unknown())
+  .transform((xs) =>
+    xs
+      .filter((x): x is string => typeof x === "string" && !!x.trim())
+      .map((x) => x.trim()),
+  )
+  .catch([]);
+const num = z.preprocess(
+  (v) => (typeof v === "string" ? parseFloat(v.replace(/,/g, "")) : v),
+  z.number().finite(),
+);
+const keyNumber = z.object({
+  metric: z.string().trim().min(1),
+  baseline: num.nullable().catch(null),
+  value: num,
+  unit: str,
+  higherIsBetter: z.boolean().catch(true),
+  evidenceId: str,
+});
+const digestSchema = z.object({
+  tldrEn: str,
+  oneLineKo: str,
+  flow: z
+    .object({ background: str, steps: strs, conclusion: str })
+    .nullable()
+    .catch(null),
+  beforeAfter: z
+    .object({ before: str, after: str, changedPart: str })
+    .nullable()
+    .catch(null),
+  keyNumbers: z
+    .array(z.unknown())
+    .transform((xs) =>
+      xs.flatMap((x) => {
+        const r = keyNumber.safeParse(x);
+        return r.success ? [r.data] : [];
+      }),
+    )
+    .catch([]),
+  setup: z
+    .object({ datasets: strs, models: strs, comparedWith: strs })
+    .catch({ datasets: [], models: [], comparedWith: [] }),
+  limitations: strs,
+  limitationSource: z.enum(["review", "author"]).nullable().catch(null),
+  evidenceIds: strs,
+});
+const headSchema = z.object({
+  layer1: z.object({ text: str, evidenceIds: strs }),
+  layer2: z
+    .object({
+      problem: z.string().trim().min(1),
+      solution: z.string().trim().min(1),
+      terms: z
+        .array(
+          z.object({
+            term: str,
+            desc: str,
+            lecturePage: z.number().int().nullable().catch(null),
+          }),
+        )
+        .catch([]),
+      quiz: z.object({
+        question: str,
+        answer: z.boolean().catch(true),
+        explain: str,
+      }),
+      evidenceIds: strs,
+    })
+    .nullable()
+    .catch(null),
+});
+
+const sentences = (t: string) =>
+  t
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9])/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** Without a model summary, the paper's own sentences still fill the research-flow diagram. */
+function autoDigest(n: TimelineNode, own: Evidence[]): PaperDigest | null {
+  const abstract = own.find(
+    (e) => e.type === "paper" && !e.text.startsWith("TLDR: "),
+  );
+  const tldr = own.find((e) => e.text.startsWith("TLDR: "))?.text.slice(6);
+  const s = sentences(abstract?.text || "");
+  if (!s.length && !tldr) return null;
+  return {
+    paperId: n.paperId,
+    role: n.role,
+    evidenceIds: own.slice(0, 2).map((e) => e.id),
+    limitationSource: null,
+    auto: true,
+    tldrEn: words(tldr || s[0], 25),
+    oneLineKo: n.changed && !n.changed.startsWith("출발점") ? n.changed : "",
+    ...(s.length >= 2
+      ? {
+          flow: {
+            background: cut(s[0], 160),
+            steps: s
+              .slice(1, -1)
+              .slice(0, 3)
+              .map((x) => cut(x, 80)),
+            conclusion: cut(s[s.length - 1], 160),
+          },
+        }
+      : {}),
+    keyNumbers: [],
+    setup: { datasets: [], models: [], comparedWith: [] },
+    limitations: [],
+  };
+}
+
+async function digest(
+  concept: string,
+  n: TimelineNode,
+  origin: TimelineNode,
+  own: Evidence[],
+  reviewed: boolean,
+): Promise<PaperDigest | null> {
+  if (!own.length) return null;
+  const out = await callJSON(
+    "AI 학부생을 위해 논문 한 편을 정리한다. 제공된 evidences만 근거로 쓰고 지어내지 마라. 한국어로 쓰고 영어 고유명사(방법·모델·데이터셋 이름)는 그대로 둔다. 비유 금지, 문장은 짧게. " +
+      "tldrEn: 논문 핵심을 영어 한 문장(25단어 이내). oneLineKo: 원조 논문 대비 바뀐 점 한 문장(40자 이내, 원조 논문이면 이 논문이 제안한 것). " +
+      "flow: {background: 연구 배경·풀려는 문제 1~2문장, steps: 방법·실험 과정 2~4단계(각 25자 이내), conclusion: 결과·결론 1~2문장}. " +
+      "beforeAfter: {before: 기존 방식, after: 이 논문 방식, changedPart: 바뀐 핵심 요소 2~4단어} 각 30자 이내. " +
+      "keyNumbers: 최대 3개 {metric, baseline(number|null), value(number), unit, higherIsBetter, evidenceId} — evidences 원문에 적힌 숫자만, 없으면 []. " +
+      "setup: {datasets, models, comparedWith} 각 최대 3개, 원문에 나온 이름만. limitations: 최대 3개, 각 20자 이내. limitationSource: 리뷰 근거면 review, 저자 진술이면 author, 없으면 null. " +
+      "evidenceIds: 사용한 evidence id 목록. JSON 객체 하나로 답한다.",
+    JSON.stringify({
+      concept,
+      role: n.role,
+      paper: { title: n.title, year: n.year },
+      origin: { title: origin.title, year: origin.year },
+      changedFromOrigin: n.changed,
+      evidences: own.map(({ id, type, text }) => ({
+        id,
+        type,
+        text: text.slice(0, 2500),
+      })),
+    }),
+    digestSchema,
+  );
+  if (!out) return null;
+  const byId = new Map(own.map((e) => [e.id, e]));
+  const evidenceIds = out.evidenceIds.filter((id) => byId.has(id));
+  const text = own
+    .map((e) => e.text)
+    .join("\n")
+    .toLowerCase();
+  const named = (xs: string[]) =>
+    xs.filter((x) => text.includes(x.toLowerCase())).slice(0, 3);
+  return {
+    paperId: n.paperId,
+    role: n.role,
+    evidenceIds: evidenceIds.length
+      ? evidenceIds
+      : own.slice(0, 1).map((e) => e.id),
+    tldrEn: words(out.tldrEn, 25),
+    oneLineKo: cut(out.oneLineKo, 50),
+    ...(out.flow?.background && out.flow.conclusion
+      ? {
+          flow: {
+            background: cut(out.flow.background, 160),
+            steps: out.flow.steps.slice(0, 4).map((x) => cut(x, 40)),
+            conclusion: cut(out.flow.conclusion, 160),
+          },
+        }
+      : {}),
+    ...(out.beforeAfter?.before && out.beforeAfter.after
+      ? {
+          beforeAfter: {
+            before: cut(out.beforeAfter.before, 40),
+            after: cut(out.beforeAfter.after, 40),
+            changedPart: cut(out.beforeAfter.changedPart, 24),
+          },
+        }
+      : {}),
+    keyNumbers: out.keyNumbers
+      .filter((k) => {
+        const e = byId.get(k.evidenceId);
+        return (
+          e &&
+          numberInText(k.value, e.text) &&
+          (k.baseline === null || numberInText(k.baseline, e.text))
+        );
+      })
+      .slice(0, 3),
+    setup: {
+      datasets: named(out.setup.datasets),
+      models: named(out.setup.models),
+      comparedWith: named(out.setup.comparedWith),
+    },
+    limitations: out.limitations.slice(0, 3).map((l) => cut(l, 30)),
+    // A "reviewer" label needs a review in the evidence.
+    limitationSource:
+      out.limitationSource === "review" && !reviewed
+        ? out.limitations.length
+          ? "author"
+          : null
+        : out.limitationSource,
+  };
+}
+
+/**
+ * One small call for the headline and one per paper (in parallel). A failed paper summary
+ * falls back to the paper's own sentences, so the card never disappears for lack of a summary.
+ */
 export async function writeCard(
   concept: string,
   timeline: TimelineNode[],
   evidences: Evidence[],
   purpose: Purpose = "flow",
 ): Promise<Card | null> {
-  if (!evidences.length) return null;
-  const prompt =
-    "AI 학부생에게 제공된 evidences만 근거로 한국어 학습 카드를 작성한다. 영어 고유명사(방법·모델·데이터셋 이름)는 그대로 둔다. 비유 금지, 문장은 짧게 끊는다. purpose가 latest면 최근 변화 중심. " +
-    "layer1.text: 강의 개념이 지금 어떻게 바뀌었는지 한 문장(40자 이내). " +
-    "layer2: problem·solution 각 2문장 이내, terms 최대 3개(설명 한 문장, 강의 근거에 나온 용어면 lecturePage), O/X quiz와 해설 한 문장. 근거가 없으면 layer2는 null. " +
-    "layer4: timeline의 각 논문마다 하나씩. tldrEn은 논문 핵심을 영어 한 문장(25단어 이내, 초록 표현을 살림). oneLineKo는 원조 대비 바뀐 점 한국어 한 문장(40자 이내, 원조 논문이면 이 논문이 제안한 것). " +
-    "flow는 연구 흐름 {background: 연구 배경·풀려는 문제 1~2문장, steps: 방법·실험 과정 2~4단계(각 25자 이내), conclusion: 결과·결론 1~2문장}. " +
-    "beforeAfter는 {before: 기존 방식, after: 이 논문 방식, changedPart: 바뀐 핵심 요소 2~4단어} 각 30자 이내, 원조 논문은 before에 그 이전 방식. " +
-    "keyNumbers는 최대 3개 {metric, baseline, value, unit, higherIsBetter, evidenceId}: evidences 원문에 실제로 적힌 숫자만 쓰고 계산하거나 추정하지 마라. 숫자가 없으면 빈 배열. " +
-    "setup은 {datasets, models, comparedWith} 각 최대 3개, 원문에 나온 이름만. limitations는 최대 3개, 각 20자 이내. limitationSource는 리뷰 근거면 review, 저자 진술이면 author, 없으면 null. " +
-    "각 항목에 사용한 evidenceIds를 명시한다. 출력 스키마 " +
-    JSON.stringify(z.toJSONSchema(output, { io: "input" }));
-  const card = await callJSON(
-    prompt,
-    JSON.stringify({ concept, purpose, timeline, evidences }),
-    output,
-  );
-  if (!card) return null;
-  const byId = new Map(evidences.map((e) => [e.id, e]));
-  const valid = (ids: string[], paperId?: string) =>
-    ids.filter((id) => {
-      const e = byId.get(id);
-      return e && (!paperId || e.paperId === paperId);
-    });
-  // The headline needs evidence; when the model cites none, ground it on the papers it summarises.
-  const fallback = card.layer4.flatMap((r) => valid(r.evidenceIds, r.paperId));
-  const layer1Ids = valid(card.layer1.evidenceIds);
-  const layer1 = {
-    text: cut(card.layer1.text, 60),
-    evidenceIds: layer1Ids.length ? layer1Ids : fallback.slice(0, 2),
-  };
-  if (!layer1.evidenceIds.length) return null;
+  if (!evidences.length || !timeline.length) return null;
+  const origin = timeline[0];
+  const ownOf = (id: string) => evidences.filter((e) => e.paperId === id);
+  const [head, ...digests] = await Promise.all([
+    callJSON(
+      "AI 학부생에게 제공된 evidences만 근거로 한국어 학습 카드의 머리말을 쓴다. 영어 고유명사는 그대로 둔다. 비유 금지. purpose가 latest면 최근 변화 중심. " +
+        "layer1: {text: 강의 개념이 지금 어떻게 바뀌었는지 한 문장(40자 이내), evidenceIds}. " +
+        "layer2: {problem, solution 각 2문장 이내, terms: 최대 3개 {term, desc, lecturePage}, quiz: {question, answer(boolean), explain}, evidenceIds} 또는 근거가 없으면 null. JSON 객체 하나로 답한다.",
+      JSON.stringify({
+        concept,
+        purpose,
+        timeline: timeline.map(({ role, year, title, changed }) => ({
+          role,
+          year,
+          title,
+          changed,
+        })),
+        evidences: evidences.map(({ id, type, text, page }) => ({
+          id,
+          type,
+          page,
+          text: text.slice(0, 800),
+        })),
+      }),
+      headSchema,
+    ),
+    ...timeline.map((n) =>
+      digest(
+        concept,
+        n,
+        origin,
+        ownOf(n.paperId),
+        evidences.some((e) => e.type === "review" && e.paperId === n.paperId),
+      ).then((d) => d || autoDigest(n, ownOf(n.paperId))),
+    ),
+  ]);
+  const valid = (ids: string[]) =>
+    ids.filter((id) => evidences.some((e) => e.id === id));
+  const layer4 = digests.filter((d): d is PaperDigest => !!d);
+  const fallbackIds = ownOf(origin.paperId)
+    .slice(0, 1)
+    .map((e) => e.id);
+  const headIds = valid(head?.layer1.evidenceIds || []);
+  const last = timeline[timeline.length - 1];
+  const layer1 =
+    head?.layer1.text && (headIds.length || fallbackIds.length)
+      ? {
+          text: cut(head.layer1.text, 60),
+          evidenceIds: headIds.length ? headIds : fallbackIds,
+        }
+      : {
+          text: cut(
+            timeline.length > 1
+              ? origin.year +
+                  "년 출발점에서 " +
+                  last.year +
+                  "년까지 " +
+                  timeline.length +
+                  "단계 흐름"
+              : concept + "의 출발점",
+            60,
+          ),
+          evidenceIds: fallbackIds.length ? fallbackIds : [evidences[0].id],
+        };
   let layer2: Card["layer2"] = null;
-  if (card.layer2) {
-    const evidenceIds = valid(card.layer2.evidenceIds);
+  if (head?.layer2) {
+    const evidenceIds = valid(head.layer2.evidenceIds);
     if (evidenceIds.length)
       layer2 = {
-        ...card.layer2,
+        ...head.layer2,
         evidenceIds,
-        terms: card.layer2.terms
+        terms: head.layer2.terms
+          .filter((t) => t.term && t.desc)
           .slice(0, 3)
           .map(({ lecturePage, ...t }) =>
             lecturePage &&
@@ -191,74 +371,6 @@ export async function writeCard(
               : t,
           ),
       };
-  }
-  const allText = evidences
-    .map((e) => e.text)
-    .join("\n")
-    .toLowerCase();
-  const named = (xs: string[]) =>
-    xs.filter((x) => x && allText.includes(x.toLowerCase())).slice(0, 3);
-  const layer4: PaperDigest[] = [];
-  for (const n of timeline) {
-    const row = card.layer4.find((r) => r.paperId === n.paperId);
-    if (!row) continue; // shown as "정리 정보 없음"
-    const evidenceIds = valid(row.evidenceIds, n.paperId);
-    if (!evidenceIds.length) continue;
-    const reviewed = evidences.some(
-      (e) => e.type === "review" && e.paperId === n.paperId,
-    );
-    layer4.push({
-      paperId: n.paperId,
-      role: n.role,
-      evidenceIds,
-      tldrEn: words(row.tldrEn, 25),
-      oneLineKo: cut(row.oneLineKo, 50),
-      ...(row.flow?.background && row.flow.conclusion
-        ? {
-            flow: {
-              background: cut(row.flow.background, 160),
-              steps: row.flow.steps
-                .filter(Boolean)
-                .slice(0, 4)
-                .map((x) => cut(x, 40)),
-              conclusion: cut(row.flow.conclusion, 160),
-            },
-          }
-        : {}),
-      ...(row.beforeAfter?.before && row.beforeAfter.after
-        ? {
-            beforeAfter: {
-              before: cut(row.beforeAfter.before, 40),
-              after: cut(row.beforeAfter.after, 40),
-              changedPart: cut(row.beforeAfter.changedPart, 24),
-            },
-          }
-        : {}),
-      keyNumbers: row.keyNumbers
-        .filter((k) => {
-          const e = byId.get(k.evidenceId);
-          return (
-            e &&
-            e.paperId === n.paperId &&
-            numberInText(k.value, e.text) &&
-            (k.baseline === null || numberInText(k.baseline, e.text))
-          );
-        })
-        .slice(0, 3),
-      setup: {
-        datasets: named(row.setup.datasets),
-        models: named(row.setup.models),
-        comparedWith: named(row.setup.comparedWith),
-      },
-      limitations: row.limitations.slice(0, 3).map((l) => cut(l, 30)),
-      // A "reviewer" label needs a review in the evidence.
-      limitationSource:
-        row.limitationSource === "review" && !reviewed
-          ? row.limitations.length
-            ? "author"
-            : null
-          : row.limitationSource,
-    });
   }
   return { layer1, layer2, layer4, concept, purpose, timeline, evidences };
 }

@@ -1,7 +1,13 @@
 import { get, set, hash } from "./cache";
 import { resolveSeed, makeQueries, proposeLineage } from "./steps/queries";
 import { proposalOnOpenSources } from "./steps/proposalOpen";
-import { citations, proposedOnS2, recommend, enrich } from "./semanticScholar";
+import {
+  citations,
+  proposedOnS2,
+  recommend,
+  enrich,
+  referencesOf,
+} from "./semanticScholar";
 import { openLineage } from "./openLineage";
 import { normalize } from "./openreview";
 import type { Paper, Citation, Provider } from "@/types";
@@ -17,6 +23,8 @@ export type Lineage = {
 /** Below this SPECTER2 similarity a paper is unlikely to be on the same research line. */
 export const MIN_SIMILARITY = 0.6;
 const MAX_CANDIDATES = 25;
+/** How many top candidates get their reference list checked (one S2 request each). */
+const CHECKED = 12;
 
 function dedupe(rows: Citation[]) {
   const seen = new Set<string>();
@@ -94,6 +102,27 @@ async function fromS2(
         b.paper.citationCount - a.paper.citationCount,
     )
     .slice(0, MAX_CANDIDATES);
+  // Check citation links of the top candidates: does each cite the origin, and which other
+  // candidates does it cite? Citing papers get the citation sentences as evidence.
+  const ids = new Set([seed.id, ...rows.map((c) => c.paper.id)]);
+  for (const c of rows.slice(0, CHECKED)) {
+    try {
+      const refs = await referencesOf(c.paper.id);
+      const toSeed = refs.find((r) => r.paperId === seed.id);
+      c.paper = {
+        ...c.paper,
+        refs: refs.map((r) => r.paperId).filter((id) => ids.has(id)),
+      };
+      if (toSeed) {
+        c.cites = true;
+        if (!c.contexts.length) c.contexts = toSeed.contexts;
+        if (!c.intents.length) c.intents = toSeed.intents;
+        c.isInfluential ||= toSeed.isInfluential;
+      } else if (c.proposedBy) c.cites = false;
+    } catch (e) {
+      console.warn("S2 references", c.paper.id, String(e));
+    }
+  }
   if (!rows.length) return { result: null, seed: origin };
   return {
     seed: origin,
@@ -151,7 +180,7 @@ async function loadLineage(
   progress?: (stage: number) => void,
 ) {
   const key =
-    "lineage-v7-" +
+    "lineage-v8-" +
     hash(
       JSON.stringify([
         concept,

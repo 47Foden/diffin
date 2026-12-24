@@ -237,6 +237,11 @@ export function Summary({
   );
   return (
     <div className="mt-3 space-y-4">
+      {row.auto && (
+        <p className="sub text-xs">
+          요약 생성에 실패해 논문 초록 문장으로 자동 정리했어요.
+        </p>
+      )}
       {row.oneLineKo && (
         <p className="font-semibold leading-relaxed">
           {row.oneLineKo}

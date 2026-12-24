@@ -15,6 +15,8 @@ export type Paper = {
   tldr?: string;
   /** SPECTER2 cosine similarity to the origin paper (S2 embeddings), 0–1. */
   similarity?: number;
+  /** IDs of the origin and other candidate papers this paper cites (checked on S2). */
+  refs?: string[];
 };
 export type Citation = {
   paper: Paper;
@@ -55,6 +57,8 @@ export type TimelineNode = {
   relaxed?: boolean;
   /** SPECTER2 similarity to the origin, when S2 has embeddings. */
   similarity?: number;
+  /** Checked citation links: cites the origin, and the closest earlier timeline paper it cites. */
+  cites?: { origin: boolean; previous?: string };
 };
 export type Evidence = {
   id: string;
@@ -93,6 +97,8 @@ export type PaperDigest = {
   role: Role;
   evidenceIds: string[];
   limitationSource: "review" | "author" | null;
+  /** Built from the paper's own sentences because the model summary failed. */
+  auto?: boolean;
   tldrEn?: string;
   oneLineKo?: string;
   /** Research flow: background → method steps → conclusion. */

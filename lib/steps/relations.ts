@@ -54,7 +54,7 @@ export async function classifyRelations(seed: Paper, citations: Citation[]) {
     cites: c.cites !== false,
   }));
   const key = (p: (typeof list)[number]) =>
-    "relation-v3-" + hash(JSON.stringify([describe(seed), p]));
+    "relation-v4-" + hash(JSON.stringify([describe(seed), p]));
   const rows = new Map<string, Relation>();
   await Promise.all(
     list.map(async (p) => {
@@ -65,17 +65,21 @@ export async function classifyRelations(seed: Paper, citations: Citation[]) {
   const pending = list.filter((p) => !rows.has(p.id));
   for (let i = 0; i < pending.length; i += 5) {
     const batch = pending.slice(i, i + 5);
+    // Short aliases (P1…): models do not copy 40-character S2 IDs reliably.
     const result = await callJSON(
       prompt,
       JSON.stringify({
-        seed: describe(seed),
-        batch: batch.map(({ cites, ...p }) => p),
+        seed: { ...describe(seed), id: "P0" },
+        batch: batch.map(({ cites, ...p }, k) => ({ ...p, id: "P" + (k + 1) })),
       }),
       schema,
     );
     await Promise.all(
-      batch.map(async (p) => {
-        const r = result?.items.find((x) => x.paperId === p.id);
+      batch.map(async (p, k) => {
+        const r =
+          result?.items.find((x) => x.paperId === "P" + (k + 1)) ||
+          result?.items.find((x) => x.paperId === p.id) ||
+          (result?.items.length === batch.length ? result.items[k] : undefined);
         const found = (r?.evidence || [])
           .map((s) => ({ s, at: locate(s, p) }))
           .filter((x) => x.at);

@@ -1,7 +1,7 @@
 "use client";
 import { SelectionGuide } from "./SignalBadges";
 import { useState, useEffect } from "react";
-import type { Card, Role } from "@/types";
+import type { TimelineNode, Card, Role } from "@/types";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { Cite, EvidencePanel } from "./Evidence";
 import { Badge, Summary } from "./PaperSummary";
@@ -51,6 +51,40 @@ const roleLine: Record<Role, string> = {
   표준: "border-standard",
   최전선: "border-dashed border-frontier",
 };
+/** Checked citation links of a timeline step: the origin and the closest earlier step. */
+function CiteLinks({
+  node,
+  timeline,
+  inline = false,
+}: {
+  node: TimelineNode;
+  timeline: TimelineNode[];
+  inline?: boolean;
+}) {
+  const prev = timeline.find((x) => x.paperId === node.cites?.previous);
+  const chip =
+    "rounded px-1.5 text-[11px] " +
+    (inline ? "mr-2 inline-block py-0.5 text-xs " : "mt-1 block w-fit ");
+  return (
+    <>
+      <span
+        className={
+          chip +
+          (node.cites?.origin
+            ? "bg-standard/15 text-standard"
+            : "bg-line/60 text-muted")
+        }
+      >
+        {node.cites?.origin ? "✓ 원조 논문 인용" : "원조 인용 미확인"}
+      </span>
+      {prev && (
+        <span className={chip + "bg-turn/15 text-turn"}>
+          ✓ {prev.year} {prev.role} 논문 인용
+        </span>
+      )}
+    </>
+  );
+}
 /** The development timeline comes first; choosing a step shows that paper's digest below. */
 function Lineage({ card }: { card: Card }) {
   const [selected, select] = useState(card.timeline[0]?.paperId || "");
@@ -144,6 +178,7 @@ function Lineage({ card }: { card: Card }) {
                         </span>
                       </span>
                     )}
+                    {t.cites && <CiteLinks node={t} timeline={card.timeline} />}
                     {t.relaxed && (
                       <span className="sub mt-2 inline-block rounded bg-line/60 px-1.5 text-[11px]">
                         근거 약함
@@ -172,6 +207,12 @@ function Lineage({ card }: { card: Card }) {
             )}
           </span>
           <h3 className="mt-2 font-mono text-base font-bold">{n.title}</h3>
+          {n.cites && (
+            <p className="mt-2 text-sm">
+              <span className="sub mr-2 text-xs font-semibold">인용 관계</span>
+              <CiteLinks node={n} timeline={card.timeline} inline />
+            </p>
+          )}
           <Summary row={row} abstract={first(n.paperId, "paper")?.text} />
           <div className="mt-5 border-t pt-3">
             <SignalBadges signals={n.signals} />

@@ -27,7 +27,7 @@ export const input = z.object({
 });
 export type Input = z.infer<typeof input>;
 export const keyFor = (q: Input) =>
-  "card-v2-" +
+  "card-v3-" +
   hash(
     JSON.stringify([
       q.concept.trim().toLowerCase(),
@@ -78,12 +78,13 @@ export async function generate(q: Input, progress?: (n: number) => void) {
         .slice(0, 10),
     ),
   };
-  // The origin plus at least one follow-up make a timeline.
-  if (data.timeline.length < 2 || !process.env.LLM_API_KEY)
+  // The origin plus at least one follow-up make a timeline. Without a model the card is
+  // still built from the papers' own sentences.
+  if (data.timeline.length < 2)
     throw new Insufficient({
       ...discovery,
       related: await describeRelated(related.slice(0, 10)),
-      reason: !process.env.LLM_API_KEY ? "model" : "no-followups",
+      reason: "no-followups",
     });
   progress?.(3);
   const result = await writeCard(

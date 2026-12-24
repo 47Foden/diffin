@@ -87,7 +87,12 @@ test("missing S2 key, exhausted 429s and cached open lineage work without fabric
     }),
   );
   assert.equal(s2, 5);
-  assert.equal(r.status, 422);
+  // Without an LLM key the card is still built (timeline + the papers' own text).
+  assert.equal(r.status, 200);
   const body = await r.json();
-  assert.equal(body.discovery.related[0].id, "2201.12345v1");
+  assert.ok(
+    body.timeline.some(
+      (n: { paperId: string }) => n.paperId === "2201.12345v1",
+    ),
+  );
 });

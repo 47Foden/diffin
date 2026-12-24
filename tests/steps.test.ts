@@ -66,7 +66,8 @@ test("L3 batches 20 by five and removes invented evidence", async (t) => {
         relation: "확장",
         changed: "변화",
         reason: "한계",
-        evidence: [id === "0" ? "fake" : "real"],
+        // Prompts use short aliases; P1 of the first batch is paper "0".
+        evidence: [calls === 1 && id === "P1" ? "fake" : "real"],
       })),
     });
   });
@@ -133,48 +134,74 @@ test("timeline fills at most five slots per purpose, relaxes only when short", (
   assert.ok(small.slice(1).every((n) => n.relaxed));
 });
 import { writeCard } from "@/lib/steps/card";
-test("L4 validates complete summaries and rejects missing first layer references", async (t) => {
+test("L4 writes the headline and each paper separately and never drops the card", async (t) => {
   process.env.LLM_API_KEY = "test";
-  const evidenceIds = ["E1", "fake"];
-  const row = {
-    paperId: "s",
-    role: "원조" as const,
-    summary: {
-      background: "정보 없음",
-      setup: "정보 없음",
-      baseline: "정보 없음",
-      results: "정보 없음",
-      limitations: "정보 없음",
-    },
-    limitationSource: null,
-    evidenceIds,
-  };
-  const generated = {
-    layer1: { text: "변화", evidenceIds },
+  const head = {
+    layer1: { text: "변화", evidenceIds: ["E1"] },
     layer2: {
       problem: "문제",
       solution: "해법",
       terms: [],
       quiz: { question: "문제", answer: true, explain: "해설" },
-      evidenceIds,
+      evidenceIds: ["E1"],
     },
-    layer4: [row],
   };
-  t.mock.method(globalThis, "fetch", async () => llm(generated));
+  const paper = {
+    tldrEn: "We do X.",
+    oneLineKo: "바뀐 점",
+    flow: { background: "배경", steps: ["1단계"], conclusion: "결론" },
+    keyNumbers: [
+      {
+        metric: "acc",
+        baseline: null,
+        value: "76.3%",
+        unit: "%",
+        evidenceId: "E1",
+      },
+    ],
+    evidenceIds: ["E1", "fake"],
+  };
+  let fail = false;
+  t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+    if (fail) return new Response("", { status: 500 });
+    const system = JSON.parse(String(init.body)).messages[0].content;
+    return llm(system.includes("머리말") ? head : paper);
+  });
+  const evidences = [
+    {
+      id: "E1",
+      type: "paper" as const,
+      paperId: "s",
+      text: "We propose X. It reaches 76.3% accuracy. It works.",
+      url: "",
+    },
+  ];
   const run = () =>
-    writeCard("A", buildTimeline(seed, [], [], null, [], {}, {}, "flow"), [
-      { id: "E1", type: "paper", paperId: "s", text: "text", url: "" },
-    ]);
+    writeCard(
+      "A",
+      buildTimeline(seed, [], [], null, [], {}, {}, "flow"),
+      evidences,
+    );
   const card = await run();
   assert.deepEqual(card?.layer4[0].evidenceIds, ["E1"]);
-  assert.deepEqual(card?.layer2?.quiz, generated.layer2.quiz);
-  // Without its own evidence the headline falls back to the papers' evidence…
-  generated.layer1.evidenceIds = ["fake"];
+  // "76.3%" is read as a number and kept because the evidence contains it.
+  assert.deepEqual(
+    card?.layer4[0].keyNumbers?.map((k) => k.value),
+    [76.3],
+  );
+  assert.deepEqual(card?.layer2?.quiz, head.layer2.quiz);
+  // A headline citing nothing real falls back to the origin's evidence.
+  head.layer1.evidenceIds = ["fake"];
   assert.deepEqual((await run())?.layer1.evidenceIds, ["E1"]);
-  // …and a card with no grounded part at all is rejected.
-  row.evidenceIds = ["fake"];
-  assert.equal(await run(), null);
+  // If the model fails entirely, the card is built from the paper's own sentences.
+  fail = true;
+  const auto = await run();
+  assert.ok(auto);
+  assert.equal(auto.layer4[0].auto, true);
+  assert.equal(auto.layer4[0].flow?.background, "We propose X.");
+  assert.equal(auto.layer4[0].flow?.conclusion, "It works.");
 });
+
 import { POST as chat } from "@/app/api/chat/route";
 import { set } from "@/lib/cache";
 import { keyFor } from "@/lib/cards";

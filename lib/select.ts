@@ -59,6 +59,8 @@ export function buildTimeline(
     // SPECTER2 similarity to the origin weighs most: the timeline follows its research line.
     return (
       6 * (c.paper.similarity ?? 0.5) +
+      // A checked citation of the origin keeps the timeline on one line of work.
+      (citesOrigin(c) ? 2 : 0) +
       (r ? relationScore[r.relation] : 0) +
       (r?.confidence ? confidenceScore[r.confidence] : 0) +
       Number(s.verified) +
@@ -67,6 +69,11 @@ export function buildTimeline(
       Math.log10(c.paper.citationCount + 1)
     );
   }
+  // From the citations API (cites undefined), with a citation sentence, or checked on S2.
+  const citesOrigin = (c: Citation) =>
+    c.cites === true ||
+    c.contexts.length > 0 ||
+    (c.cites === undefined && !c.proposedBy);
   const inRange = (p: Paper) =>
     p.year >= seed.year - 1 && p.year <= year && p.id !== seed.id;
   const related = citations.filter(
@@ -122,13 +129,14 @@ export function buildTimeline(
   pick("최전선", recent);
   pick("전환점", confident);
   // Aim for five papers. Remaining places take weaker candidates, marked "근거 약함":
-  // low-confidence relations, then verified LLM lineage proposals, then other citing papers.
+  // low-confidence relations, verified LLM proposals, papers that cite the origin, the rest.
   const tier = (c: Citation) => {
     const r = relationOf(c.paper);
     if (evaluate(c.paper).signals.relation) return 0;
     if (c.proposedBy === "llm") return 1;
-    if (r?.relation === "비교") return 2;
-    return 3;
+    if (citesOrigin(c)) return 2;
+    if (r?.relation === "비교") return 3;
+    return 4;
   };
   const rest = citations
     .filter((c) => inRange(c.paper) && !taken(c.paper))
@@ -148,8 +156,23 @@ export function buildTimeline(
     });
   }
   // The origin always comes first, the rest by year.
-  return [nodes[0], ...nodes.slice(1).sort((a, b) => a.year - b.year)].slice(
-    0,
-    MAX_PAPERS,
-  );
+  const ordered = [
+    nodes[0],
+    ...nodes.slice(1).sort((a, b) => a.year - b.year),
+  ].slice(0, MAX_PAPERS);
+  // Citation links shown on the timeline: the origin, and the closest earlier step cited.
+  return ordered.map((n, i) => {
+    if (!i) return n;
+    const c = citations.find((x) => x.paper.id === n.paperId);
+    if (!c) return n;
+    const refs = c.paper.refs || [];
+    const previous = ordered
+      .slice(1, i)
+      .reverse()
+      .find((p) => refs.includes(p.paperId))?.paperId;
+    return {
+      ...n,
+      cites: { origin: citesOrigin(c), ...(previous ? { previous } : {}) },
+    };
+  });
 }

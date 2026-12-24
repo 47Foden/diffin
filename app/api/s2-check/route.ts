@@ -1,6 +1,6 @@
 /**
- * Checks the Semantic Scholar key with one request, without exposing it.
- * Open /api/s2-check after a deploy: ok:true means S2 search works with the key.
+ * Checks the Semantic Scholar key and the LLM key with one request each, without exposing
+ * them. Open /api/s2-check after a deploy: ok:true means both work.
  */
 export async function GET(req: Request) {
   // Reading the request keeps this handler dynamic (never prerendered at build time).
@@ -24,12 +24,17 @@ export async function GET(req: Request) {
           : res.ok
             ? "정상"
             : "Semantic Scholar 응답 오류";
+    const llm = await checkLLM();
     return Response.json({
-      hasKey: !!key,
-      keyLength: key.length,
-      status: res.status,
-      ok: res.ok,
-      hint,
+      ok: res.ok && llm.ok,
+      s2: {
+        hasKey: !!key,
+        keyLength: key.length,
+        status: res.status,
+        ok: res.ok,
+        hint,
+      },
+      llm,
       ms: Date.now() - started,
     });
   } catch (e) {
@@ -37,5 +42,33 @@ export async function GET(req: Request) {
       { hasKey: !!key, ok: false, error: String(e), ms: Date.now() - started },
       { status: 502 },
     );
+  }
+}
+
+/** Lists models with the LLM key: 401 means a wrong key, 429 a used-up quota. */
+async function checkLLM() {
+  const key = process.env.LLM_API_KEY?.trim() || "";
+  if (!key) return { hasKey: false, ok: false, hint: "LLM_API_KEY가 없어요." };
+  try {
+    const res = await fetch("https://api.openai.com/v1/models", {
+      headers: { Authorization: "Bearer " + key },
+      signal: AbortSignal.timeout(10000),
+      cache: "no-store",
+    });
+    return {
+      hasKey: true,
+      ok: res.ok,
+      status: res.status,
+      model: process.env.LLM_MODEL || "gpt-4.1-mini",
+      hint: res.ok
+        ? "정상"
+        : res.status === 401
+          ? "LLM 키가 거부됐어요. 키 값을 확인하세요."
+          : res.status === 429
+            ? "LLM 사용 한도나 크레딧이 소진됐을 수 있어요."
+            : "LLM 응답 오류",
+    };
+  } catch (e) {
+    return { hasKey: true, ok: false, hint: String(e) };
   }
 }

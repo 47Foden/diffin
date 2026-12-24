@@ -25,6 +25,7 @@ test("BatchNorm retries 429, keeps influential or method citations, ranks and ca
     if (url.includes("recommendations"))
       return Response.json({ recommendedPapers: [] });
     if (url.includes("paper/batch")) return Response.json([]);
+    if (url.includes("/references")) return Response.json({ data: [] });
     assert.match(url, /100\/citations/);
     return Response.json({
       data: Array.from({ length: 25 }, (_, i) => ({
@@ -43,7 +44,9 @@ test("BatchNorm retries 429, keeps influential or method citations, ranks and ca
   assert.ok(
     body.followups.every((c: { isInfluential: boolean }) => c.isInfluential),
   );
+  // 3 × 429, search, citations, recommendations, embeddings, then reference lists of the
+  // top 12 candidates (citation check); the second call is fully cached.
+  assert.equal(n, 7 + 12);
   await GET(req);
-  // 3 × 429, search, citations, recommendations, embeddings; the second call is cached.
-  assert.equal(n, 7);
+  assert.equal(n, 7 + 12);
 });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { callJSON } from "../llm";
 import { normalize } from "../openreview";
+import { sameTitle } from "../titles";
 import { search, byCount } from "../semanticScholar";
 const schema = z.object({
   englishTerm: z.string().trim().min(1),
@@ -29,9 +30,7 @@ export async function resolveSeed(
   const matches = [];
   for (const { title } of q?.seedCandidates || []) {
     const papers = await search(title);
-    matches.push(
-      ...papers.filter((p) => normalize(p.title) === normalize(title)),
-    );
+    matches.push(...papers.filter((p) => sameTitle(p.title, title)));
   }
   if (matches.length)
     return {
