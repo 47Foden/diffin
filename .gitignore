@@ -12,3 +12,4 @@ next-env.d.ts
 data/cache/*
 !data/cache/.gitkeep
 !data/cache/demo-*.json
+data/chats/

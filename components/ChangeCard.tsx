@@ -6,7 +6,37 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 import { Cite, EvidencePanel } from "./Evidence";
 import { Badge, Summary } from "./PaperSummary";
 import SignalBadges from "./SignalBadges";
-import { JevPanel, JevSummary, scopeLabel, domainLabel } from "./JevBars";
+import { scopeLabel, domainLabel } from "./JevBars";
+import PaperVisual, { usePaperVisual, VisualLoading } from "./PaperVisual";
+import ReasonDrawer, { type Reason } from "./ReasonDrawer";
+
+const roleWhy: Record<Role, string> = {
+  원조: "개념을 처음 제안한 원조 논문",
+  전환점: "흐름을 바꾼 전환점 논문",
+  표준: "많이 인용되며 표준이 된 논문",
+  최전선: "최근 1~2년의 최전선 논문",
+};
+/** Why a timeline step was picked, from the checks the pipeline already ran. */
+export function stepReason(t: TimelineNode, timeline: TimelineNode[]): Reason {
+  const prev = timeline.find((x) => x.paperId === t.cites?.previous);
+  const reasons = [roleWhy[t.role]];
+  if (t.cites?.origin && t.role !== "원조")
+    reasons.push("원조 논문을 직접 인용");
+  if (prev) reasons.push(prev.year + " " + prev.role + " 논문을 인용");
+  if (t.similarity !== undefined && t.role !== "원조")
+    reasons.push(
+      "원조 논문과 내용 유사도 " + Math.round(t.similarity * 100) + "%",
+    );
+  if (t.scope?.fits !== undefined && t.scope.fits >= 0.5)
+    reasons.push("알고 싶은 방향과 일치");
+  return {
+    title: t.title,
+    year: t.year,
+    reasons,
+    ...(t.jev ? { jev: t.jev } : {}),
+    ...(t.scope && t.role !== "원조" ? { scope: t.scope } : {}),
+  };
+}
 function Layer({
   title,
   number,
@@ -68,16 +98,11 @@ function CiteLinks({
     (inline ? "mr-2 inline-block py-0.5 text-xs " : "mt-1 block w-fit ");
   return (
     <>
-      <span
-        className={
-          chip +
-          (node.cites?.origin
-            ? "bg-standard/15 text-standard"
-            : "bg-line/60 text-muted")
-        }
-      >
-        {node.cites?.origin ? "✓ 원조 논문 인용" : "원조 인용 미확인"}
-      </span>
+      {node.cites?.origin && (
+        <span className={chip + "bg-standard/15 text-standard"}>
+          ✓ 원조 논문 인용
+        </span>
+      )}
       {prev && (
         <span className={chip + "bg-turn/15 text-turn"}>
           ✓ {prev.year} {prev.role} 논문 인용
@@ -182,6 +207,8 @@ function Lineage({ card }: { card: Card }) {
   const quotes = card.evidences.filter(
     (e) => e.type === "citation" && e.paperId === selected,
   );
+  const visual = usePaperVisual(selected);
+  const [why, explain] = useState<Reason | null>(null);
   function choose(id: string) {
     select(id);
     requestAnimationFrame(() =>
@@ -223,10 +250,6 @@ function Lineage({ card }: { card: Card }) {
             판정 기준 정의 · <span className="text-ink">{card.definition}</span>
           </p>
         )}
-        <JevSummary
-          timeline={card.timeline}
-          coherence={card.judge?.coherence}
-        />
         <ol className="flex snap-x gap-3 overflow-x-auto pb-2" role="tablist">
           {card.timeline.map((t, i) => {
             const r = card.layer4.find((x) => x.paperId === t.paperId);
@@ -320,20 +343,8 @@ function Lineage({ card }: { card: Card }) {
                           : ""}
                       </span>
                     )}
-                    {t.cites && <CiteLinks node={t} timeline={card.timeline} />}
-                    {t.jev && (
-                      <span
-                        className={
-                          "mt-1 block w-fit rounded px-1.5 text-[11px] " +
-                          (t.jev.band === "accept"
-                            ? "bg-standard/15 text-standard"
-                            : t.jev.band === "review"
-                              ? "bg-frontier/15 text-frontier"
-                              : "bg-line/60 text-muted")
-                        }
-                      >
-                        JEV {Math.round(t.jev.sameLine * 100)}%
-                      </span>
+                    {t.cites && t.role !== "원조" && (
+                      <CiteLinks node={t} timeline={card.timeline} />
                     )}
                     {t.relaxed && (
                       <span className="sub mt-2 inline-block rounded bg-line/60 px-1.5 text-[11px]">
@@ -363,15 +374,27 @@ function Lineage({ card }: { card: Card }) {
               </span>
             )}
           </span>
-          <h3 className="mt-2 font-mono text-base font-bold">{n.title}</h3>
-          {n.cites && (
-            <p className="mt-2 text-sm">
-              <span className="sub mr-2 text-xs font-semibold">인용 관계</span>
-              <CiteLinks node={n} timeline={card.timeline} inline />
+          <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+            <h3 className="font-mono text-base font-bold">{n.title}</h3>
+            <button
+              className="chip shrink-0 text-xs"
+              onClick={() => explain(stepReason(n, card.timeline))}
+            >
+              이 논문이 추천된 이유
+            </button>
+          </div>
+          {row?.oneLineKo && !row.auto && visual && (
+            <p className="mt-2 font-semibold leading-relaxed">
+              {row.oneLineKo}
             </p>
           )}
-          <Summary row={row} abstract={first(n.paperId, "paper")?.text} />
-          {n.jev && <JevPanel v={n.jev} />}
+          {visual === undefined ? (
+            <VisualLoading />
+          ) : visual ? (
+            <PaperVisual v={visual} />
+          ) : (
+            <Summary row={row} abstract={first(n.paperId, "paper")?.text} />
+          )}
           <div className="mt-5 border-t pt-3">
             <SignalBadges signals={n.signals} />
           </div>
@@ -389,6 +412,7 @@ function Lineage({ card }: { card: Card }) {
           )}
         </section>
       )}
+      <ReasonDrawer item={why} close={() => explain(null)} />
     </>
   );
 }

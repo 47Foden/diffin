@@ -237,12 +237,6 @@ export function Summary({
   );
   return (
     <div className="mt-3 space-y-4">
-      {row.auto && (
-        <p className="rounded-panel bg-frontier/10 px-3 py-2 text-xs text-ink">
-          한국어 요약을 만들지 못해 초록 원문 문장을 배경 → 방법 → 결과 순서로
-          나눠 보여줘요. 다시 열면 요약을 다시 시도해요.
-        </p>
-      )}
       {row.oneLineKo && (
         <p className="font-semibold leading-relaxed">
           {row.oneLineKo}
@@ -271,7 +265,7 @@ export function Summary({
           )}
         </div>
       )}
-      {row.flow && <ResearchFlow row={row} />}
+      {row.flow && !row.auto && <ResearchFlow row={row} />}
       {row.beforeAfter && (
         <section>
           <h4 className="sub mb-2 text-xs font-semibold">기존 방식과 비교</h4>

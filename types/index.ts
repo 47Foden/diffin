@@ -141,6 +141,9 @@ export type RelatedPaper = Paper & {
   reasons?: string[];
   /** One Korean sentence on why to read it with the timeline (LLM, from the abstract). */
   whyRead?: string;
+  /** JEV verdict and scope for the paper, when it was judged as a candidate. */
+  jev?: Verdict;
+  scope?: Scope;
 };
 export type Discovery = {
   /** "open" is the legacy name of the arXiv provider in saved snapshots. */
@@ -178,6 +181,43 @@ export type PaperDigest = {
     "background" | "setup" | "baseline" | "results" | "limitations",
     string
   >;
+};
+/** A paper's model and experiments as diagrams, tables and charts (lib/steps/visual.ts). */
+export type PaperVisual = {
+  paperId: string;
+  /** What the drawing was read from: the paper body, or only its abstract. */
+  source: "fulltext" | "abstract";
+  /** Model structure: input → blocks → output. */
+  architecture?: {
+    input: string;
+    blocks: { name: string; role: string }[];
+    output: string;
+  };
+  /** Experiment procedure, in order. */
+  procedure?: { step: string; detail: string }[];
+  /** Experiment setup table. */
+  setup?: {
+    datasets: { name: string; task: string }[];
+    baselines: string[];
+    metrics: string[];
+    training: string[];
+  };
+  /** Main results: one bar chart per table (numbers checked against the text). */
+  results?: {
+    title: string;
+    metric: string;
+    unit: string;
+    higherIsBetter: boolean;
+    rows: { method: string; value: number; ours: boolean }[];
+  }[];
+  /** Ablation: what each part contributes. */
+  ablation?: {
+    metric: string;
+    unit: string;
+    higherIsBetter: boolean;
+    rows: { variant: string; value: number; full: boolean }[];
+  };
+  takeaways?: string[];
 };
 export type Card = {
   discovery?: Discovery;

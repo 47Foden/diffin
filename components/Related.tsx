@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import type { Discovery, Paper, RelatedPaper } from "@/types";
+import type { Discovery, Paper, RelatedPaper, ScopeKind } from "@/types";
+import ReasonDrawer, { type Reason } from "./ReasonDrawer";
 export function PaperLinks({ paper }: { paper: Paper }) {
   return (
     <div className="mt-2 flex flex-wrap gap-4 text-sm text-accent">
@@ -42,10 +43,12 @@ function Result({
   paper,
   label,
   warning,
+  onWhy,
 }: {
   paper: RelatedPaper;
   label: string;
   warning?: string;
+  onWhy?: (r: Reason) => void;
 }) {
   const [full, expand] = useState(false);
   return (
@@ -68,9 +71,36 @@ function Result({
       <strong className="mt-1 block font-mono text-sm">{paper.title}</strong>
       {paper.ko && <p className="mt-1 text-sm">{paper.ko}</p>}
       {(paper.whyRead || !!paper.reasons?.length) && (
-        <div className="mt-2 rounded-panel bg-accent/5 px-3 py-2 text-sm">
-          <span className="text-xs font-semibold text-accent">
+        <button
+          type="button"
+          onClick={() =>
+            onWhy?.({
+              title: paper.title,
+              year: paper.year,
+              reasons: [
+                ...(paper.whyRead ? [paper.whyRead] : []),
+                ...(paper.reasons || []),
+              ],
+              ...(paper.jev ? { jev: paper.jev } : {}),
+              ...(paper.scope
+                ? {
+                    scope: {
+                      kind:
+                        (Object.entries(paper.scope.scope).sort(
+                          (a, b) => b[1] - a[1],
+                        )[0]?.[0] as ScopeKind) || "core",
+                      domain: paper.scope.domain,
+                      source: paper.scope.source,
+                    },
+                  }
+                : {}),
+            })
+          }
+          className="mt-2 block w-full rounded-panel bg-accent/5 px-3 py-2 text-left text-sm hover:bg-accent/10"
+        >
+          <span className="flex items-center justify-between text-xs font-semibold text-accent">
             함께 읽으면 좋은 이유
+            <span className="font-normal">추천 확률 보기 →</span>
           </span>
           {paper.whyRead && <p className="mt-0.5">{paper.whyRead}</p>}
           {!!paper.reasons?.length && (
@@ -85,7 +115,7 @@ function Result({
               ))}
             </span>
           )}
-        </div>
+        </button>
       )}
       {warning && <p className="mt-1 text-xs text-frontier">{warning}</p>}
       <div className="flex flex-wrap items-center gap-4">
@@ -118,6 +148,7 @@ export default function Related({
   data: Discovery;
   partial?: boolean;
 }) {
+  const [why, explain] = useState<Reason | null>(null);
   if (!partial && !data.related.length) return null;
   // A short list: the card picks at most four, each with its reasons.
   const rows = data.related.slice(0, partial ? 6 : 4);
@@ -139,8 +170,9 @@ export default function Related({
         />
       )}
       {rows.map((p) => (
-        <Result key={p.id} paper={p} label="관련 연구" />
+        <Result key={p.id} paper={p} label="관련 연구" onWhy={explain} />
       ))}
+      <ReasonDrawer item={why} close={() => explain(null)} />
     </section>
   );
 }

@@ -205,35 +205,60 @@ test("L4 writes the headline and each paper separately and never drops the card"
 import { POST as chat } from "@/app/api/chat/route";
 import { set } from "@/lib/cache";
 import { keyFor } from "@/lib/cards";
-test("chat only sends six latest entries and excludes outside claims", async (t) => {
+test("chat answers any question, streams it and keeps sessions per browser", async (t) => {
   process.env.DIFFIN_CACHE = await mkdtemp(tmpdir() + "/diffin-");
+  process.env.DIFFIN_CHATS = await mkdtemp(tmpdir() + "/chats-");
+  delete process.env.SUPABASE_URL;
   process.env.LLM_API_KEY = "test";
   const q = { concept: "A", purpose: "flow" as const };
-  await set(keyFor(q), { ...q, evidences: [{ id: "E1" }] });
-  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
-    assert.match(url, /openai/);
-    assert.equal(
-      JSON.parse(JSON.parse(String(init.body)).messages[1].content).history
-        .length,
-      6,
-    );
-    return llm({
-      inScope: false,
-      sentences: [{ text: "unsupported", evidenceIds: ["E2"] }],
-    });
+  await set(keyFor(q), {
+    ...q,
+    evidences: [],
+    layer1: { text: "headline", evidenceIds: [] },
+    layer2: null,
+    timeline: [],
+    layer4: [],
   });
-  const r = await chat(
-    new Request("http://localhost/api/chat", {
-      method: "POST",
-      body: JSON.stringify({
-        ...q,
-        question: "weather?",
-        history: Array(8).fill({ role: "user", content: "a" }),
+  const sent: { role: string; content: string }[][] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)).messages);
+      const sse =
+        'data: {"choices":[{"delta":{"content":"오늘은 "}}]}\n\n' +
+        'data: {"choices":[{"delta":{"content":"맑아요"}}]}\n\ndata: [DONE]\n\n';
+      return new Response(sse);
+    },
+  );
+  const owner = "11111111-2222-4333-8444-555555555555";
+  const ask = (body: object) =>
+    chat(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ owner, card: q, ...body }),
       }),
-    }),
+    );
+  const r = await ask({ question: "weather?" });
+  // Not limited to the card: the model's answer comes through as it streams.
+  assert.equal(await r.text(), "오늘은 맑아요");
+  const id = r.headers.get("X-Session-Id")!;
+  assert.match(sent[0][0].content, /headline/);
+  await (await ask({ question: "again", sessionId: id })).text();
+  // The second question carries the stored history of the session.
+  assert.deepEqual(
+    sent[1].slice(1).map((m) => m.content),
+    ["weather?", "오늘은 맑아요", "again"],
   );
+  const { listSessions, getMessages, deleteSession } =
+    await import("@/lib/chatStore");
+  assert.equal((await listSessions(owner)).length, 1);
+  assert.equal((await getMessages(owner, id))!.length, 4);
+  // Another browser cannot read or delete it.
   assert.equal(
-    (await r.text()).trim(),
-    "이 카드의 자료 범위를 벗어난 질문이에요",
+    await getMessages("99999999-2222-4333-8444-555555555555", id),
+    null,
   );
+  assert.equal(await deleteSession(owner, id), true);
+  assert.equal((await listSessions(owner)).length, 0);
 });

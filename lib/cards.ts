@@ -81,7 +81,11 @@ export async function generate(q: Input, progress?: (n: number) => void) {
         data.timeline,
         data.scopes,
         data.focus,
-      ),
+      ).map((p) => ({
+        ...p,
+        ...(data.verdicts?.[p.id] ? { jev: data.verdicts[p.id] } : {}),
+        ...(data.scopes?.[p.id] ? { scope: data.scopes[p.id] } : {}),
+      })),
       data.timeline,
     ),
   };

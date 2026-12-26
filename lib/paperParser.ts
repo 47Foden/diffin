@@ -94,3 +94,52 @@ export async function extractPaper(
     return null;
   }
 }
+
+/**
+ * The body text of an arXiv paper (HTML version when arXiv has one, else the PDF), without
+ * the reference list, for drawing its model and experiments. Null when it cannot be read.
+ */
+export async function paperBody(id: string): Promise<string | null> {
+  const base = id.replace(/v\d+$/, "");
+  const key = "fulltext-v1-" + base;
+  const hit = await get<{ text: string }>(key, 90);
+  if (hit) return hit.text;
+  const deadline = Date.now() + 25000;
+  let text = "";
+  try {
+    const html = new TextDecoder().decode(
+      await readPaper(base, "html", deadline),
+    );
+    if (/ltx_document|ltx_page_main/.test(html)) {
+      const { load } = await import("cheerio");
+      const $ = load(html);
+      $("script, style, nav, .ltx_bibliography, .ltx_page_footer").remove();
+      // Table cells and captions keep their own lines, so numbers stay readable.
+      $("td, th").each((_, el) => {
+        $(el).append(" | ");
+      });
+      $("tr, p, h1, h2, h3, h4, figcaption, li").each((_, el) => {
+        $(el).append("\n");
+      });
+      text = $(".ltx_page_main").text() || $("body").text();
+    }
+  } catch (e) {
+    console.warn("arXiv HTML body", base, String(e));
+  }
+  if (!text) {
+    try {
+      text = await pdfText(await readPaper(base, "pdf", deadline));
+    } catch (e) {
+      console.warn("arXiv PDF body", base, String(e));
+      return null;
+    }
+  }
+  const cut = text.search(/\n\s*(References|REFERENCES|Bibliography)\s*\n/);
+  const body = (cut > 2000 ? text.slice(0, cut) : text)
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (body.length < 1500) return null;
+  await set(key, { text: body });
+  return body;
+}

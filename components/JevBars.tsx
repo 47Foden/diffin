@@ -147,15 +147,22 @@ function StackBar({
 export function JevPanel({ v }: { v: Verdict }) {
   const [label, tone] = bandLabel[v.band];
   return (
-    <section className="mt-5 rounded-panel bg-canvas p-4">
+    <section className="rounded-panel bg-canvas p-4">
       <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-        JEV 판정
+        JEV 추천 확률
         <span className={"rounded px-2 py-0.5 text-xs " + tone}>{label}</span>
         <span className="sub text-xs font-normal">
           TypeSafe 의사결정 모델 · 확률(%)
         </span>
       </h4>
       <div className="mt-3 space-y-2">
+        {v.fitsFocus !== undefined && (
+          <Bar
+            label="알고 싶은 방향 일치"
+            value={v.fitsFocus}
+            hint="학생이 적은 발전 방향에 해당하는 연구일 확률"
+          />
+        )}
         <Bar
           label="같은 연구 흐름"
           value={v.sameLine}
