@@ -9,11 +9,23 @@ import type {
 import { callJSON } from "../llm";
 import type { research } from "../pipeline";
 import explainers from "@/data/explainers.json";
-const cut = (s: string, n: number) =>
-  s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
+/**
+ * Length guard for model text. Text is never cut mid-sentence with "…": an overlong answer
+ * is shortened to its sentences that fit, and kept whole when even the first one is longer.
+ */
+const cut = (s: string, n: number) => {
+  if (s.length <= n) return s;
+  const parts = s.split(/(?<=[.!?다요음함])\s+/);
+  let out = "";
+  for (const p of parts) {
+    if ((out + " " + p).trim().length > n) break;
+    out = (out + " " + p).trim();
+  }
+  return out || s;
+};
 const words = (s: string, n: number) => {
   const w = s.split(/\s+/).filter(Boolean);
-  return w.length > n ? w.slice(0, n).join(" ") + "…" : s;
+  return w.length > n ? cut(s, n * 8) : s;
 };
 /** A number counts only if the cited evidence text literally contains it. */
 export function numberInText(n: number, text: string) {
@@ -167,17 +179,15 @@ function autoDigest(n: TimelineNode, own: Evidence[]): PaperDigest | null {
     evidenceIds: own.slice(0, 2).map((e) => e.id),
     limitationSource: null,
     auto: true,
-    tldrEn: words(tldr || s[0], 25),
+    tldrEn: tldr || s[0],
     oneLineKo: n.changed && !n.changed.startsWith("출발점") ? n.changed : "",
     ...(s.length >= 2
       ? {
           flow: {
-            background: cut(s[0], 160),
-            steps: s
-              .slice(1, -1)
-              .slice(0, 3)
-              .map((x) => cut(x, 80)),
-            conclusion: cut(s[s.length - 1], 160),
+            // Whole sentences: the reader never meets a sentence cut off with "…".
+            background: s[0],
+            steps: s.slice(1, -1).slice(0, 3),
+            conclusion: s[s.length - 1],
           },
         }
       : {}),
@@ -198,7 +208,7 @@ async function digest(
   const out = await callJSON(
     "AI 학부생을 위해 논문 한 편을 정리한다. 제공된 evidences만 근거로 쓰고 지어내지 마라. 한국어로 쓰고 영어 고유명사(방법·모델·데이터셋 이름)는 그대로 둔다. 비유 금지, 문장은 짧게. " +
       "tldrEn: 논문 핵심을 영어 한 문장(25단어 이내). oneLineKo: 원조 논문 대비 바뀐 점 한 문장(40자 이내, 원조 논문이면 이 논문이 제안한 것). " +
-      "flow: {background: 연구 배경·풀려는 문제 1~2문장, steps: 방법·실험 과정 2~4단계(각 25자 이내), conclusion: 결과·결론 1~2문장}. " +
+      "flow: {background: 연구 배경·풀려는 문제 1~2문장, steps: 방법·실험 과정 2~4단계(각 40자 이내의 완결된 한국어 문장), conclusion: 결과·결론 1~2문장} — 모두 한국어로 쓰고 영어 원문 문장을 옮겨 적지 마라. " +
       "beforeAfter: {before: 기존 방식, after: 이 논문 방식, changedPart: 바뀐 핵심 요소 2~4단어} 각 30자 이내. " +
       "keyNumbers: 최대 3개 {metric, baseline(number|null), value(number), unit, higherIsBetter, evidenceId} — evidences 원문에 적힌 숫자만, 없으면 []. " +
       "setup: {datasets, models, comparedWith} 각 최대 3개, 원문에 나온 이름만. limitations: 최대 3개, 각 20자 이내. limitationSource: 리뷰 근거면 review, 저자 진술이면 author, 없으면 null. " +
@@ -232,23 +242,23 @@ async function digest(
     evidenceIds: evidenceIds.length
       ? evidenceIds
       : own.slice(0, 1).map((e) => e.id),
-    tldrEn: words(out.tldrEn, 25),
-    oneLineKo: cut(out.oneLineKo, 50),
+    tldrEn: words(out.tldrEn, 35),
+    oneLineKo: cut(out.oneLineKo, 80),
     ...(out.flow?.background && out.flow.conclusion
       ? {
           flow: {
-            background: cut(out.flow.background, 160),
-            steps: out.flow.steps.slice(0, 4).map((x) => cut(x, 40)),
-            conclusion: cut(out.flow.conclusion, 160),
+            background: cut(out.flow.background, 300),
+            steps: out.flow.steps.slice(0, 4).map((x) => cut(x, 120)),
+            conclusion: cut(out.flow.conclusion, 300),
           },
         }
       : {}),
     ...(out.beforeAfter?.before && out.beforeAfter.after
       ? {
           beforeAfter: {
-            before: cut(out.beforeAfter.before, 40),
-            after: cut(out.beforeAfter.after, 40),
-            changedPart: cut(out.beforeAfter.changedPart, 24),
+            before: cut(out.beforeAfter.before, 90),
+            after: cut(out.beforeAfter.after, 90),
+            changedPart: cut(out.beforeAfter.changedPart, 40),
           },
         }
       : {}),
@@ -267,7 +277,7 @@ async function digest(
       models: named(out.setup.models),
       comparedWith: named(out.setup.comparedWith),
     },
-    limitations: out.limitations.slice(0, 3).map((l) => cut(l, 30)),
+    limitations: out.limitations.slice(0, 3).map((l) => cut(l, 80)),
     // A "reviewer" label needs a review in the evidence.
     limitationSource:
       out.limitationSource === "review" && !reviewed
@@ -335,7 +345,7 @@ export async function writeCard(
   const layer1 =
     head?.layer1.text && (headIds.length || fallbackIds.length)
       ? {
-          text: cut(head.layer1.text, 60),
+          text: cut(head.layer1.text, 90),
           evidenceIds: headIds.length ? headIds : fallbackIds,
         }
       : {

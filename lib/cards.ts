@@ -5,11 +5,13 @@ import { get, set, hash } from "./cache";
 import type { Card, Discovery } from "@/types";
 import { research } from "./pipeline";
 import { evidenceFor, writeCard } from "./steps/card";
-import { describeRelated, reason as why } from "./steps/related";
+import { describeRelated, pickRelated, reason as why } from "./steps/related";
 export const input = z.object({
   demo: z.boolean().optional(),
   concept: z.string().trim().min(1).max(180),
-  purpose: z.enum(["flow", "latest"]),
+  // One timeline covers the flow up to recent papers; "latest" is kept for old links and
+  // is treated as "flow".
+  purpose: z.enum(["flow", "latest"]).catch("flow"),
   learnedContext: z.string().max(500).optional(),
   lectureId: z
     .string()
@@ -27,11 +29,10 @@ export const input = z.object({
 });
 export type Input = z.infer<typeof input>;
 export const keyFor = (q: Input) =>
-  "card-v5-" +
+  "card-v6-" +
   hash(
     JSON.stringify([
       q.concept.trim().toLowerCase(),
-      q.purpose,
       q.learnedContext || "",
       q.lectureId || "",
       q.lectureId ? null : q.lectureEvidence,
@@ -43,7 +44,7 @@ export class Insufficient extends Error {
     super("evidence");
   }
 }
-export const cardDays = (q: Input) => (q.purpose === "latest" ? 1 : 7);
+export const cardDays = (_q: Input) => 3;
 export async function generate(q: Input, progress?: (n: number) => void) {
   const key = keyFor(q);
   if (q.demo) {
@@ -58,9 +59,10 @@ export async function generate(q: Input, progress?: (n: number) => void) {
     : q.lectureEvidence;
   const data = await research(
     q.concept,
-    q.purpose,
+    "flow",
     q.learnedContext || pages?.[0]?.text.slice(0, 500),
     progress,
+    q.learnedContext,
   );
   if (!data) throw new Error("seed");
   const used = new Set(data.timeline.map((n) => n.paperId));
@@ -71,11 +73,16 @@ export async function generate(q: Input, progress?: (n: number) => void) {
     provider: data.provider,
     seed: data.seed,
     seedSource: data.seedSource,
+    // A few papers to read with the timeline, each with its reasons (lib/steps/related.ts).
     related: await describeRelated(
-      related
-        .filter((p) => !used.has(p.id))
-        .sort((a, b) => b.year - a.year)
-        .slice(0, 10),
+      pickRelated(
+        related.filter((p) => !used.has(p.id)),
+        data.followups,
+        data.timeline,
+        data.scopes,
+        data.focus,
+      ),
+      data.timeline,
     ),
   };
   // The origin plus at least one follow-up make a timeline. Without a model the card is
@@ -83,7 +90,7 @@ export async function generate(q: Input, progress?: (n: number) => void) {
   if (data.timeline.length < 2)
     throw new Insufficient({
       ...discovery,
-      related: await describeRelated(related.slice(0, 10)),
+      related: await describeRelated(related.slice(0, 6)),
       reason: "no-followups",
     });
   progress?.(3);
@@ -91,12 +98,14 @@ export async function generate(q: Input, progress?: (n: number) => void) {
     q.concept,
     data.timeline,
     evidenceFor(data, pages),
-    q.purpose,
+    "flow",
   );
   if (!result) throw new Insufficient({ ...discovery, reason: "card-failed" });
   if (data.judge) result.judge = data.judge;
   if (data.definition) result.definition = data.definition;
+  if (data.focus) result.focus = data.focus;
   result.discovery = discovery;
-  await set(key, result);
+  // A summary that fell back to raw abstract sentences is not kept: the next visit retries.
+  if (!result.layer4.some((d) => d.auto)) await set(key, result);
   return result;
 }

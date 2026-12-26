@@ -14,6 +14,7 @@ import { buildChain, SIM_FLOOR, type Step } from "./chain";
 import { judgeAll, scopeFromVerdict } from "./steps/judge";
 import { classifyScope } from "./steps/scope";
 import { findOrigin, defineMechanism } from "./steps/origin";
+import { readFocus } from "./steps/focus";
 import { jevEnabled } from "./jev";
 import { openLineage } from "./openLineage";
 import { normalize } from "./openreview";
@@ -24,6 +25,7 @@ import type {
   Purpose,
   Verdict,
   Scope,
+  Focus,
 } from "@/types";
 export type Lineage = {
   provider: Provider;
@@ -41,6 +43,8 @@ export type Lineage = {
   /** One-sentence definition of the concept's mechanism used for judging. */
   definition?: string;
   originDomain?: string;
+  /** The student's direction, as read for searching and judging. */
+  focus?: Focus;
 };
 
 const MAX_CANDIDATES = 25;
@@ -67,9 +71,11 @@ function rankForJudging(
     const v = vecs.get(c.paper.id)?.vector;
     return origin && v ? cosine(origin, v) : 0.5;
   };
+  const first = (c: Citation) =>
+    c.proposedBy === "llm" || c.proposedBy === "focus";
   return [...rows].sort(
     (a, b) =>
-      Number(b.proposedBy === "llm") - Number(a.proposedBy === "llm") ||
+      Number(first(b)) - Number(first(a)) ||
       Number(!!b.contexts.length) - Number(!!a.contexts.length) ||
       sim(b) - sim(a),
   );
@@ -99,6 +105,7 @@ async function fromS2(
   plan: Awaited<ReturnType<typeof makeQueries>>,
   proposal: Awaited<ReturnType<typeof proposeLineage>>,
   progress?: (n: number) => void,
+  focus?: Focus | null,
 ): Promise<{ result: Lineage | null; seed?: Paper }> {
   // The origin is chosen by content, not by title words (lib/steps/origin.ts).
   const source = await findOrigin(concept, learnedContext, plan);
@@ -154,11 +161,29 @@ async function fromS2(
         )
         .slice(0, 40)
     : [];
+  // The student's direction is searched for itself (e.g. "vision transformer"), across the
+  // whole period and again for the last two years, so its papers are in the pool.
+  const directed: Paper[] = [];
+  for (const q of focus?.queries || []) {
+    directed.push(
+      ...(await soft(
+        "direction search",
+        searchYears(q, seed.year + "-", 20),
+        [] as Paper[],
+      )),
+      ...(await soft(
+        "recent direction search",
+        searchYears(q, now - 2 + "-", 10),
+        [] as Paper[],
+      )),
+    );
+  }
   const pool = dedupe([
     ...proposed,
     ...cited,
     ...keyRefs.map((r) => loose(r.paper, "survey", r.isInfluential)),
     ...similar.map((p) => loose(p, "similar")),
+    ...directed.map((p) => loose(p, "focus")),
     ...recent.map((p) => loose(p, "recent")),
   ]).filter((c) => c.paper.id !== seed.id && c.paper.year >= seed.year - 1);
   const vecs = await soft(
@@ -174,7 +199,7 @@ async function fromS2(
   const judge = async (rows: Citation[], n: number) => {
     const top = rankForJudging(rows, vecs, seed).slice(0, n);
     if (jevEnabled()) {
-      await judgeAll(term, seed, top, verdicts, definition);
+      await judgeAll(term, seed, top, verdicts, definition, focus);
       for (const c of top) {
         const v = verdicts.get(c.paper.id);
         const sc = v && scopeFromVerdict(v);
@@ -182,9 +207,10 @@ async function fromS2(
       }
     }
     const missing = top.filter((c) => !scopes.has(c.paper.id));
-    if (missing.length) await classifyScope(definition, seed, missing, scopes);
+    if (missing.length)
+      await classifyScope(definition, seed, missing, scopes, focus);
   };
-  await judge(pool, 30);
+  await judge(pool, focus ? 40 : 30);
   // Each chosen step brings in its own citing papers (and their vectors).
   const expand = async (id: string) => {
     const rows = (await citations(id, 40)).map((c) =>
@@ -208,6 +234,7 @@ async function fromS2(
     await judge(rows, 10);
     return rows;
   };
+  // One timeline from the origin to the last two years (no separate "latest" view).
   const flow = await buildChain(
     seed,
     pool,
@@ -217,16 +244,7 @@ async function fromS2(
     now,
     verdicts,
     scopes,
-  );
-  const latest = await buildChain(
-    seed,
-    pool,
-    "latest",
-    vecs,
-    expand,
-    now,
-    verdicts,
-    scopes,
+    focus,
   );
   const origin = vecs.get(seed.id)?.vector;
   const decorate = (p: Paper): Paper => {
@@ -241,7 +259,7 @@ async function fromS2(
       ...(similarity !== undefined ? { similarity } : {}),
     };
   };
-  const first = [...new Set([...flow, ...latest].map((s) => s.id))];
+  const first = flow.map((s) => s.id);
   const followups = dedupe(pool)
     .map((c) => ({ ...c, paper: decorate(c.paper) }))
     .sort(
@@ -265,11 +283,12 @@ async function fromS2(
       seed: decorate(seed),
       provider: "s2",
       followups,
-      chains: { flow, latest },
+      chains: { flow, latest: flow },
       ...(verdicts.size ? { verdicts: Object.fromEntries(verdicts) } : {}),
       ...(scopes.size ? { scopes: Object.fromEntries(scopes) } : {}),
       definition,
       ...(source.domain ? { originDomain: source.domain } : {}),
+      ...(focus ? { focus } : {}),
     },
   };
 }
@@ -322,13 +341,15 @@ async function loadLineage(
   concept: string,
   learnedContext?: string,
   progress?: (stage: number) => void,
+  direction?: string,
 ) {
   const key =
-    "lineage-v11-" +
+    "lineage-v12-" +
     hash(
       JSON.stringify([
         concept,
         learnedContext,
+        direction,
         !!process.env.S2_API_KEY,
         !!process.env.LLM_API_KEY,
         jevEnabled(),
@@ -344,6 +365,11 @@ async function loadLineage(
     proposeLineage(concept, learnedContext),
   ]);
   // The proposed origin is also a seed candidate.
+  const focus = await readFocus(
+    concept,
+    queries?.englishTerm || concept,
+    direction,
+  );
   const plan = queries && {
     ...queries,
     seedCandidates: [
@@ -355,7 +381,14 @@ async function loadLineage(
   };
   let known: Paper | undefined;
   try {
-    const s2 = await fromS2(concept, learnedContext, plan, proposal, progress);
+    const s2 = await fromS2(
+      concept,
+      learnedContext,
+      plan,
+      proposal,
+      progress,
+      focus,
+    );
     known = s2.seed;
     const rows = s2.result?.followups || [];
     if (
@@ -383,11 +416,13 @@ export function lineage(
   concept: string,
   learnedContext?: string,
   progress?: (stage: number) => void,
+  direction?: string,
 ) {
   const id = hash(
     JSON.stringify([
       concept,
       learnedContext,
+      direction,
       process.env.DIFFIN_CACHE,
       !!process.env.S2_API_KEY,
       !!process.env.LLM_API_KEY,
@@ -395,9 +430,12 @@ export function lineage(
   );
   const job = pending.get(id);
   if (job) return job;
-  const active = loadLineage(concept, learnedContext, progress).finally(() =>
-    pending.delete(id),
-  );
+  const active = loadLineage(
+    concept,
+    learnedContext,
+    progress,
+    direction,
+  ).finally(() => pending.delete(id));
   pending.set(id, active);
   return active;
 }

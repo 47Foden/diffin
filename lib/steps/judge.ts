@@ -7,6 +7,7 @@ import type {
   ScopeKind,
   Domain,
   Scope,
+  Focus,
 } from "@/types";
 import { scopeKinds, domains } from "./scope";
 
@@ -39,7 +40,21 @@ const relations: Record<JevRelation, unknown> = {
 export const candidateQuestions = (
   concept: string,
   definition?: string,
+  focus?: Focus | null,
 ): Record<string, Question> => ({
+  ...(focus
+    ? {
+        fits_focus: {
+          type: "noul" as const,
+          instructions:
+            "candidate는 학생이 알고 싶은 발전 방향에 해당하는 연구이다: " +
+            focus.aspect +
+            " (학생 입력: " +
+            focus.text +
+            ")",
+        },
+      }
+    : {}),
   ...(definition
     ? {
         uses_mechanism: {
@@ -160,7 +175,10 @@ export function band(v: Omit<Verdict, "band">): Verdict["band"] {
   // Off the mechanism, or an application of it: not a step in its development.
   const application = (v.scope?.probabilities.application ?? 0) >= 0.6;
   const offMechanism = v.usesMechanism !== undefined && v.usesMechanism <= 0.3;
-  if (v.sameLine <= 0.4 || nonMethod || application || offMechanism)
+  // A paper in the student's direction may sit further from the origin (e.g. a vision
+  // model several steps after the first Transformer), so the same-line floor is lower.
+  const floor = (v.fitsFocus ?? 0) >= 0.6 ? 0.2 : 0.4;
+  if (v.sameLine <= floor || nonMethod || application || offMechanism)
     return "reject";
   const changes =
     v.relation.probabilities.replaces + v.relation.probabilities.extends;
@@ -172,15 +190,17 @@ export async function judgeCandidate(
   origin: Paper,
   c: Citation,
   definition?: string,
+  focus?: Focus | null,
 ): Promise<Verdict | null> {
   const a = await decide(
     {
       concept,
       ...(definition ? { definition } : {}),
+      ...(focus ? { direction: focus.aspect } : {}),
       origin: describe(origin),
       candidate: describe(c.paper, c.contexts),
     },
-    candidateQuestions(concept, definition),
+    candidateQuestions(concept, definition, focus),
   );
   if (!a) return null;
   const sameLine = noul(a.same_line);
@@ -196,7 +216,9 @@ export async function judgeCandidate(
   const scope = choiceOf(a.scope, scopeKinds);
   const domain = choiceOf(a.domain, domains);
   const usesMechanism = noul(a.uses_mechanism);
+  const fitsFocus = focus ? noul(a.fits_focus) : undefined;
   const v = {
+    ...(fitsFocus !== undefined ? { fitsFocus } : {}),
     sameLine,
     paperType,
     relation,
@@ -218,12 +240,13 @@ export async function judgeAll(
   rows: Citation[],
   into: Map<string, Verdict>,
   definition?: string,
+  focus?: Focus | null,
 ) {
   await Promise.all(
     rows
       .filter((c) => !into.has(c.paper.id))
       .map(async (c) => {
-        const v = await judgeCandidate(concept, origin, c, definition);
+        const v = await judgeCandidate(concept, origin, c, definition, focus);
         if (v) into.set(c.paper.id, v);
       }),
   );
@@ -297,5 +320,6 @@ export function scopeFromVerdict(v: Verdict): Scope | undefined {
     scope: v.scope.probabilities as Record<ScopeKind, number>,
     domain: (v.domain?.choice || "general") as Domain,
     source: "jev",
+    ...(v.fitsFocus !== undefined ? { fitsFocus: v.fitsFocus } : {}),
   };
 }

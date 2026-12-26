@@ -65,13 +65,28 @@ function Result({
           </span>
         )}
       </p>
-      <strong
-        className="mt-1 block truncate font-mono text-sm"
-        title={paper.title}
-      >
-        {paper.title}
-      </strong>
+      <strong className="mt-1 block font-mono text-sm">{paper.title}</strong>
       {paper.ko && <p className="mt-1 text-sm">{paper.ko}</p>}
+      {(paper.whyRead || !!paper.reasons?.length) && (
+        <div className="mt-2 rounded-panel bg-accent/5 px-3 py-2 text-sm">
+          <span className="text-xs font-semibold text-accent">
+            함께 읽으면 좋은 이유
+          </span>
+          {paper.whyRead && <p className="mt-0.5">{paper.whyRead}</p>}
+          {!!paper.reasons?.length && (
+            <span className="mt-1.5 flex flex-wrap gap-1.5">
+              {paper.reasons.map((r) => (
+                <span
+                  key={r}
+                  className="rounded-full border border-accent/30 bg-paper px-2 py-0.5 text-[11px]"
+                >
+                  {r}
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
       {warning && <p className="mt-1 text-xs text-frontier">{warning}</p>}
       <div className="flex flex-wrap items-center gap-4">
         {paper.abstract && (
@@ -94,7 +109,7 @@ function Result({
 const intro: Record<string, string> = {
   arxiv: "Semantic Scholar에 연결하지 못해 arXiv에서 찾은 결과예요.",
   open: "Semantic Scholar에 연결하지 못해 arXiv에서 찾은 결과예요.",
-  s2: "인용 관계는 확인했지만 선정 조건을 채우지 못한 자료예요.",
+  s2: "타임라인에는 넣지 않았지만 흐름을 이해하는 데 도움이 되는 연구예요.",
 };
 export default function Related({
   data,
@@ -103,9 +118,9 @@ export default function Related({
   data: Discovery;
   partial?: boolean;
 }) {
-  const [all, showAll] = useState(false);
   if (!partial && !data.related.length) return null;
-  const rows = all ? data.related : data.related.slice(0, 5);
+  // A short list: the card picks at most four, each with its reasons.
+  const rows = data.related.slice(0, partial ? 6 : 4);
   return (
     <section className="panel mt-6">
       <h2 className="mb-2 text-lg font-bold">
@@ -126,11 +141,6 @@ export default function Related({
       {rows.map((p) => (
         <Result key={p.id} paper={p} label="관련 연구" />
       ))}
-      {data.related.length > 5 && (
-        <button className="chip mt-3" onClick={() => showAll(!all)}>
-          {all ? "접기" : "더 보기 (" + (data.related.length - 5) + ")"}
-        </button>
-      )}
     </section>
   );
 }

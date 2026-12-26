@@ -173,7 +173,8 @@ test("each paper gets its own digest; invented numbers and names are dropped", a
     [76.3],
   );
   assert.deepEqual(row.setup?.datasets, ["ImageNet"]);
-  assert.equal(row.tldrEn!.split(" ").length, 25);
+  // Text is never cut off with "…".
+  assert.ok(!row.tldrEn!.includes("…"));
   // "review" needs a review in the evidence.
   assert.equal(row.limitationSource, "author");
 });

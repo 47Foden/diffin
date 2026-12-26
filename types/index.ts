@@ -25,7 +25,7 @@ export type Citation = {
   isInfluential: boolean;
   origin?: "html" | "pdf";
   /** Who suggested this follow-up: the LLM lineage proposal or the citation graph. */
-  proposedBy?: "llm" | "graph" | "similar" | "survey" | "recent";
+  proposedBy?: "llm" | "graph" | "similar" | "survey" | "recent" | "focus";
   /** Whether the follow-up was confirmed to cite the seed. Undefined means it came from a citation API. */
   cites?: boolean;
   /** LLM hypothesis of what changed (unverified). */
@@ -62,7 +62,21 @@ export type TimelineNode = {
   /** JEV (TypeSafe decision model) verdict for this step, when TYPESAFE_API_KEY is set. */
   jev?: Verdict;
   /** Core development, transfer to another field, or an application; and the field. */
-  scope?: { kind: ScopeKind; domain: Domain; source: "jev" | "llm" };
+  scope?: {
+    kind: ScopeKind;
+    domain: Domain;
+    source: "jev" | "llm";
+    /** P(the step fits the direction the student asked for), when one was given. */
+    fits?: number;
+  };
+};
+/** The student's direction ("알고 싶은 방향"), read into a field, an aspect and search queries. */
+export type Focus = {
+  text: string;
+  domain: Domain | null;
+  aspect: string;
+  queries: string[];
+  source: "llm" | "rules";
 };
 export type ScopeKind = "core" | "domain_transfer" | "application";
 export type Domain = "nlp" | "vision" | "speech" | "multimodal" | "general";
@@ -73,6 +87,8 @@ export type Scope = {
   scope: Record<ScopeKind, number>;
   domain: Domain;
   source: "jev" | "llm";
+  /** P(the paper fits the student's direction), when one was given. */
+  fitsFocus?: number;
 };
 /** Relations JEV chooses between (to the origin, and to the previous step). */
 export type JevRelation =
@@ -87,6 +103,8 @@ export type Verdict = {
   solvesLimit: number;
   /** P(it uses or improves the concept's mechanism, as defined in one sentence). */
   usesMechanism?: number;
+  /** P(the paper fits the student's direction), when one was given. */
+  fitsFocus?: number;
   scope?: { choice: ScopeKind; probabilities: Record<ScopeKind, number> };
   domain?: { choice: Domain; probabilities: Record<Domain, number> };
   /** Size of the change, scores normalised to 0–1 (minor tweak → new paradigm). */
@@ -119,6 +137,10 @@ export type RelatedPaper = Paper & {
   why?: "keyword" | "cites" | "llm-unverified" | "similar";
   /** One-line Korean description written from the abstract. */
   ko?: string;
+  /** Why it is worth reading next to the timeline (short tags, computed in code). */
+  reasons?: string[];
+  /** One Korean sentence on why to read it with the timeline (LLM, from the abstract). */
+  whyRead?: string;
 };
 export type Discovery = {
   /** "open" is the legacy name of the arXiv provider in saved snapshots. */
@@ -177,6 +199,8 @@ export type Card = {
   judge?: { coherence: number; model: string };
   /** The one-sentence mechanism definition the papers were judged against. */
   definition?: string;
+  /** The direction the student asked for, as read for searching and judging. */
+  focus?: Focus;
 };
 export type Concept = {
   concept: string;

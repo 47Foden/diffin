@@ -11,8 +11,10 @@ export async function research(
   purpose: Purpose,
   context?: string,
   progress?: (stage: number) => void,
+  /** What the student typed as the direction to follow (not lecture text). */
+  direction?: string,
 ) {
-  const l = await lineage(concept, context, progress);
+  const l = await lineage(concept, context, progress, direction);
   if (!l) return null;
   progress?.(2);
   const [relations, extra] = await Promise.all([
@@ -35,7 +37,17 @@ export async function research(
     const sc = l.scopes?.[n.paperId];
     const kind = scopeOf(sc);
     return sc && kind
-      ? { ...n, scope: { kind, domain: sc.domain, source: sc.source } }
+      ? {
+          ...n,
+          scope: {
+            kind,
+            domain: sc.domain,
+            source: sc.source,
+            ...(l.focus && sc.fitsFocus !== undefined
+              ? { fits: sc.fitsFocus }
+              : {}),
+          },
+        }
       : n;
   });
   const judged = await withJev(l, scoped);

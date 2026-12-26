@@ -238,8 +238,9 @@ export function Summary({
   return (
     <div className="mt-3 space-y-4">
       {row.auto && (
-        <p className="sub text-xs">
-          요약 생성에 실패해 논문 초록 문장으로 자동 정리했어요.
+        <p className="rounded-panel bg-frontier/10 px-3 py-2 text-xs text-ink">
+          한국어 요약을 만들지 못해 초록 원문 문장을 배경 → 방법 → 결과 순서로
+          나눠 보여줘요. 다시 열면 요약을 다시 시도해요.
         </p>
       )}
       {row.oneLineKo && (

@@ -1,6 +1,7 @@
 import { cosine, type Vector } from "./semanticScholar";
-import type { Paper, Citation, Purpose, Verdict, Scope } from "@/types";
+import type { Paper, Citation, Purpose, Verdict, Scope, Focus } from "@/types";
 import { scopeOf } from "./steps/scope";
+import { fitOf } from "./steps/focus";
 
 /**
  * Builds the timeline as a chain: the period from the origin to now is cut into year
@@ -93,6 +94,7 @@ export async function buildChain(
   now = new Date().getFullYear(),
   verdicts?: Map<string, Verdict>,
   scopes?: Map<string, Scope>,
+  focus?: Focus | null,
 ): Promise<Step[]> {
   const candidates = new Map(pool.map((c) => [c.paper.id, c]));
   const origin = vecs.get(seed.id)?.vector;
@@ -124,17 +126,29 @@ export async function buildChain(
     );
   }
   // Balance: the mechanism itself should develop (core), with at most one transfer to
-  // another field; applications are not steps.
+  // another field; applications are not steps. With a direction from the student, steps in
+  // that direction take the place of core steps, and transfers into it are not limited.
   const kind = (id: string) => scopeOf(scopes?.get(id));
+  const fit = (id: string) => fitOf(focus, scopes?.get(id));
+  const fits = (id: string) => (fit(id) ?? 0) >= 0.5;
+  /** Off the direction: a field the student did not ask for (general methods stay in). */
+  const otherField = (sc: Scope) =>
+    !!focus?.domain &&
+    sc.domain !== focus.domain &&
+    sc.domain !== "general" &&
+    !(focus.domain === "multimodal" || sc.domain === "multimodal");
   function scopeScore(id: string, prev: string) {
     const sc = scopes?.get(id);
     if (!sc) return 0;
     const sameFieldTransfer =
-      kind(id) === "domain_transfer" && scopes?.get(prev)?.domain === sc.domain;
+      !focus &&
+      kind(id) === "domain_transfer" &&
+      scopes?.get(prev)?.domain === sc.domain;
     return (
       0.3 * sc.usesMechanism +
-      0.2 * sc.scope.core -
-      (sameFieldTransfer ? 0.15 : 0)
+      (focus ? 0.1 : 0.2) * sc.scope.core -
+      (sameFieldTransfer ? 0.15 : 0) +
+      (focus ? 0.35 * (fit(id) ?? 0.5) - (otherField(sc) ? 0.25 : 0) : 0)
     );
   }
   function balanced(c: Citation) {
@@ -142,24 +156,30 @@ export async function buildChain(
     if (!sc) return true;
     const k = kind(c.paper.id);
     if (k === "application" || sc.usesMechanism <= 0.3) return false;
+    if (focus && otherField(sc) && !fits(c.paper.id)) return false;
     if (
       k === "domain_transfer" &&
-      chosen.some((id) => kind(id) === "domain_transfer")
+      !(focus && fits(c.paper.id)) &&
+      chosen.some(
+        (id) => kind(id) === "domain_transfer" && !(focus && fits(id)),
+      )
     )
       return false;
     return true;
   }
-  /** The best candidate; a core one first when the remaining slots are needed for core papers. */
+  /** Core steps, or with a direction, steps in that direction. */
+  const key = (id: string) => (focus ? fits(id) : kind(id) === "core");
+  /** The best candidate; a key one first when the remaining slots are needed for them. */
   function prefer(ranked: Citation[]) {
     if (needsCore()) {
-      const core = ranked.find((c) => kind(c.paper.id) === "core");
+      const core = ranked.find((c) => key(c.paper.id));
       if (core) return core;
     }
     return ranked[0];
   }
-  /** When the remaining slots are needed for core papers, only core papers qualify. */
+  /** When the remaining slots are needed for key papers, they come first. */
   function needsCore() {
-    const core = chosen.filter((id) => kind(id) === "core").length;
+    const core = chosen.filter(key).length;
     return total() - steps.length <= Math.min(MIN_CORE, total()) - core;
   }
   function eligible(c: Citation) {

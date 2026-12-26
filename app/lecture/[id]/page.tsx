@@ -2,15 +2,13 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { Purpose, Concept } from "@/types";
-import PurposeToggle from "@/components/PurposeToggle";
+import type { Concept } from "@/types";
 import { ChevronRight, Flame } from "lucide-react";
 export default function Lecture() {
   const { id } = useParams<{ id: string }>();
   const [list, set] = useState<Concept[]>([]),
     [status, notify] = useState("개념을 불러오는 중…"),
-    [filter, search] = useState(""),
-    [purpose, choose] = useState<Purpose>("flow");
+    [filter, search] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/lecture/" + id + "/concepts", { signal: controller.signal })
@@ -51,7 +49,6 @@ export default function Lecture() {
           value={filter}
           onChange={(e) => search(e.target.value)}
         />
-        <PurposeToggle value={purpose} onChange={choose} />
       </div>
       <p role="status">
         {status || (!groups.size ? "검색 결과가 없습니다." : "")}
@@ -74,7 +71,7 @@ export default function Lecture() {
                 new URLSearchParams({
                   concept: c.englishTerm,
                   lectureId: id,
-                  purpose,
+                  purpose: "flow",
                 })
               }
             >

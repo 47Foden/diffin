@@ -12,7 +12,7 @@ export async function GET(
   const concepts = await Promise.all(
     l.concepts.map(async (c) => {
       let size = 0;
-      for (const purpose of ["flow", "latest"] as const)
+      for (const purpose of ["flow"] as const)
         for (const lectureId of [id, undefined]) {
           const card = await get<Card>(
             keyFor({ concept: c.englishTerm, purpose, lectureId }),

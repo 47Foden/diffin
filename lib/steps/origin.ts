@@ -74,7 +74,7 @@ async function pick(
           instructions:
             "candidates 중 '" +
             concept +
-            "' 개념(또는 그 핵심 방법)을 처음 제안한 원조 논문. 최적화 기법·데이터셋처럼 여러 분야가 공통으로 인용하는 일반 논문은 원조가 아니다",
+            "' 개념(또는 그 핵심 방법)을 처음 제안한 원조 논문. 최적화 기법·데이터셋처럼 여러 분야가 공통으로 인용하는 일반 논문은 원조가 아니다. context는 학생이 알고 싶은 후속 방향이며, 그 방향의 논문(예: 비전 Transformer)은 원조가 아니다",
           criteria: Object.fromEntries(
             keyed.map((k) => [k.key, { what: k.title + " (" + k.year + ")" }]),
           ),
@@ -107,7 +107,7 @@ async function pick(
     }
   }
   const out = await callJSON(
-    "candidates 중 개념을 처음 제안한 원조 논문의 key를 고른다. 제목에 개념 단어가 들어 있는지가 아니라 초록 내용으로 판단한다. 다른 분야에 적용한 후속 논문(예: 비전에 적용한 Transformer)은 원조가 아니다. cited_by_top_results는 검색 상위 논문들이 이 논문을 인용한 수다. {pick: key, reason}",
+    "candidates 중 개념을 처음 제안한 원조 논문의 key를 고른다. 제목에 개념 단어가 들어 있는지가 아니라 초록 내용으로 판단한다. 다른 분야에 적용한 후속 논문(예: 비전에 적용한 Transformer)은 원조가 아니다. context는 학생이 알고 싶은 후속 방향일 수 있으며 원조 판단 기준이 아니다(같은 이름의 다른 개념을 가릴 때만 쓴다). cited_by_top_results는 검색 상위 논문들이 이 논문을 인용한 수다. {pick: key, reason}",
     JSON.stringify({ concept, context, candidates: keyed }),
     pickSchema,
   );
@@ -199,7 +199,7 @@ export async function defineMechanism(
   const hit = await get<string>(k, 90);
   if (hit) return hit;
   const out = await callJSON(
-    "원조 논문의 초록을 근거로 개념의 핵심 메커니즘을 한국어 한 문장으로 정의한다. 개념 이름이 아니라 작동 방식을 쓴다(예: 'Transformer = 순환 구조 없이 self-attention만으로 시퀀스를 처리하는 구조'). {definition}",
+    "원조 논문의 초록을 근거로 개념의 핵심 메커니즘을 한국어 한 문장으로 정의한다. context에 적힌 후속 방향과 상관없이 개념 자체의 메커니즘을 쓴다. 개념 이름이 아니라 작동 방식을 쓴다(예: 'Transformer = 순환 구조 없이 self-attention만으로 시퀀스를 처리하는 구조'). {definition}",
     JSON.stringify({
       concept,
       context,

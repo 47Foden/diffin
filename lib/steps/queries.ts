@@ -14,7 +14,7 @@ const schema = z.object({
 });
 export function makeQueries(concept: string, learnedContext?: string) {
   return callJSON(
-    "너는 AI 연구 흐름 검색어 생성 도구다. 논문을 검색하거나 지어내지 마라. learnedContext에 맞춰 해석하라. 확실한 원조 논문 제목만 최대 3개, 영어 검색어 1~3개를 만든다. {englishTerm:string,queries:string[],seedCandidates:{title:string,year:number|null}[]}",
+    "너는 AI 연구 흐름 검색어 생성 도구다. 논문을 검색하거나 지어내지 마라. learnedContext는 학생이 알고 싶은 방향일 수 있다: 같은 이름의 다른 개념을 가릴 때만 쓰고, seedCandidates와 queries[0]은 그 방향의 논문이 아니라 개념 자체를 처음 제안한 원조 논문을 찾도록 만든다. 확실한 원조 논문 제목만 최대 3개, 영어 검색어 1~3개를 만든다. {englishTerm:string,queries:string[],seedCandidates:{title:string,year:number|null}[]}",
     JSON.stringify({ concept, learnedContext }),
     schema,
   );
@@ -61,7 +61,7 @@ export type Proposal = z.infer<typeof lineageSchema>;
 /** The LLM proposes a lineage. Every title is a hypothesis that verifyLineage checks. */
 export function proposeLineage(concept: string, learnedContext?: string) {
   return callJSON(
-    "너는 AI 연구의 발전 경로 후보를 제안하는 도구다. 확신하는 실제 논문만 제안하고, 모르면 비워라. 제안은 검증 전 가설이다. learnedContext가 있으면 그 맥락의 개념으로 해석하라. " +
+    "너는 AI 연구의 발전 경로 후보를 제안하는 도구다. 확신하는 실제 논문만 제안하고, 모르면 비워라. 제안은 검증 전 가설이다. learnedContext가 있으면 그 맥락의 개념으로 해석하고, 학생이 알고 싶은 방향이면 successors를 그 방향의 논문 위주로 고른다(seed는 개념 자체의 원조). " +
       "seed: 개념을 처음 제안한 원조 논문 {title, year}. " +
       "successors: 원조 논문의 방식을 바꾸거나 넓힌 후속 논문 최대 6개 {title, year, hypothesis}. hypothesis는 원조 대비 무엇을 바꿨는지 한국어 한 문장. " +
       "후속 논문은 서로 다른 변화를 대표하도록 고르고, 같은 아이디어의 사소한 변형은 넣지 마라. 최근 2년 이내 논문은 확신할 때만 최대 1개. 논문 제목은 원문 영어 제목 그대로 쓴다. " +

@@ -9,9 +9,14 @@ import {
   FileUp,
   LoaderCircle,
 } from "lucide-react";
-import type { Purpose } from "@/types";
 import { demos } from "@/lib/demos";
-import PurposeToggle from "@/components/PurposeToggle";
+/** Directions students often ask for; a click fills the direction box. */
+const directions = [
+  "이미지·비전 모델로의 발전",
+  "자연어·언어 모델 쪽 발전",
+  "효율·경량화 쪽 발전",
+  "멀티모달(이미지+텍스트)로의 확장",
+];
 function Sketch() {
   return (
     <svg
@@ -60,14 +65,16 @@ export default function Home() {
   const [pdf, mode] = useState(false),
     [concept, name] = useState(""),
     [context, learn] = useState(""),
-    [purpose, choose] = useState<Purpose>("flow"),
     [busy, wait] = useState(""),
     [error, fail] = useState(""),
     [drag, hover] = useState(false);
   const router = useRouter();
   function start(term: string, demo = false) {
     if (!term.trim()) return;
-    const params = new URLSearchParams({ concept: term.trim(), purpose });
+    const params = new URLSearchParams({
+      concept: term.trim(),
+      purpose: "flow",
+    });
     if (!demo && context.trim()) params.set("context", context.trim());
     if (demo) params.set("demo", "1");
     router.push("/card?" + params);
@@ -182,18 +189,40 @@ export default function Home() {
                 placeholder="예: BatchNorm"
               />
             </label>
-            <label className="block text-sm font-semibold">
-              배운 맥락 <span className="sub font-normal">(선택)</span>
-              <input
-                className="mt-2 text-base font-normal"
-                value={context}
-                maxLength={500}
-                onChange={(e) => learn(e.target.value)}
-                placeholder="예: CNN 수업에서 배움"
-              />
-            </label>
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-              <PurposeToggle value={purpose} onChange={choose} />
+            <div>
+              <label className="block text-sm font-semibold">
+                알고 싶은 발전 방향{" "}
+                <span className="sub font-normal">(선택)</span>
+                <input
+                  className="mt-2 text-base font-normal"
+                  value={context}
+                  maxLength={300}
+                  onChange={(e) => learn(e.target.value)}
+                  placeholder="예: 이미지 처리 모델로 어떻게 발전했는지"
+                />
+              </label>
+              <p className="sub mt-2 text-xs">
+                적으면 그 방향의 논문을 따로 검색하고, 방향에 맞는 논문으로
+                타임라인을 채워요.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {directions.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={context === d}
+                    onClick={() => learn(context === d ? "" : d)}
+                    className={
+                      "chip text-xs " +
+                      (context === d ? "border-accent text-accent" : "")
+                    }
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end pt-2">
               <button
                 className="primary w-full sm:w-40"
                 disabled={!concept.trim()}

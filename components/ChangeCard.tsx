@@ -86,6 +86,90 @@ function CiteLinks({
     </>
   );
 }
+/** Every step side by side: what changed, a headline number and the data it was tested on. */
+function Compare({
+  card,
+  selected,
+  choose,
+}: {
+  card: Card;
+  selected: string;
+  choose: (id: string) => void;
+}) {
+  const rows = card.timeline.map((t) => {
+    const d = card.layer4.find((x) => x.paperId === t.paperId);
+    const k = d?.keyNumbers?.[0];
+    return {
+      t,
+      changed:
+        d?.beforeAfter?.changedPart ||
+        (d && !d.auto ? d.oneLineKo : "") ||
+        t.changed,
+      idea: d && !d.auto ? d.beforeAfter?.after || "" : "",
+      number: k
+        ? k.metric +
+          " " +
+          (k.baseline !== null ? k.baseline + " → " : "") +
+          k.value +
+          k.unit
+        : "",
+      data: d?.setup?.datasets?.slice(0, 2).join(", ") || "",
+    };
+  });
+  const cell = "border-t px-3 py-2 align-top";
+  return (
+    <section className="mt-6">
+      <h3 className="sub mb-2 text-xs font-semibold">논문별 비교표</h3>
+      <div className="overflow-x-auto rounded-panel border">
+        <table className="w-full min-w-[640px] text-left text-sm">
+          <thead className="bg-canvas text-xs text-muted">
+            <tr>
+              <th className="px-3 py-2 font-semibold">연도·역할</th>
+              <th className="px-3 py-2 font-semibold">논문</th>
+              <th className="px-3 py-2 font-semibold">바뀐 점</th>
+              <th className="px-3 py-2 font-semibold">대표 수치</th>
+              <th className="px-3 py-2 font-semibold">데이터셋</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ t, changed, idea, number, data }) => (
+              <tr
+                key={t.paperId}
+                onClick={() => choose(t.paperId)}
+                className={
+                  "cursor-pointer hover:bg-accent/5 " +
+                  (t.paperId === selected ? "bg-accent/5" : "")
+                }
+              >
+                <td className={cell + " whitespace-nowrap"}>
+                  <strong>{t.year}</strong>
+                  <span className="mt-1 block">
+                    <Badge role={t.role} />
+                  </span>
+                </td>
+                <td className={cell + " max-w-[220px] font-mono text-xs"}>
+                  {t.title}
+                </td>
+                <td className={cell}>
+                  {changed}
+                  {idea && (
+                    <span className="sub mt-1 block text-xs">{idea}</span>
+                  )}
+                </td>
+                <td className={cell + " whitespace-nowrap font-mono text-xs"}>
+                  {number || <span className="sub">—</span>}
+                </td>
+                <td className={cell + " text-xs"}>
+                  {data || <span className="sub">—</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 /** The development timeline comes first; choosing a step shows that paper's digest below. */
 function Lineage({ card }: { card: Card }) {
   const [selected, select] = useState(card.timeline[0]?.paperId || "");
@@ -114,6 +198,26 @@ function Lineage({ card }: { card: Card }) {
           {lecture ? "강의 p." + lecture.page + "에서 출발 · " : ""}
           연도순 {card.timeline.length}편 · 논문을 누르면 아래에 정리가 열려요
         </p>
+        {card.focus && (
+          <div className="-mt-2 mb-5 rounded-panel border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
+            <span className="font-semibold text-accent">알고 싶은 방향</span> ·{" "}
+            {card.focus.aspect}
+            {card.focus.domain && (
+              <span className="ml-2 rounded bg-paper px-1.5 text-xs">
+                {domainLabel[card.focus.domain]}
+              </span>
+            )}
+            <span className="sub mt-1 block text-xs">
+              방향 검색어 ·{" "}
+              {card.focus.queries.map((q) => (
+                <code key={q} className="mr-1.5 rounded bg-paper px-1">
+                  {q}
+                </code>
+              ))}
+              · 방향에 맞는 논문을 우선 골랐어요
+            </span>
+          </div>
+        )}
         {card.definition && (
           <p className="sub -mt-3 mb-5 text-xs">
             판정 기준 정의 · <span className="text-ink">{card.definition}</span>
@@ -201,6 +305,21 @@ function Lineage({ card }: { card: Card }) {
                         {domainLabel[t.scope.domain]}
                       </span>
                     )}
+                    {t.scope?.fits !== undefined && t.role !== "원조" && (
+                      <span
+                        className={
+                          "mt-1 block w-fit rounded px-1.5 text-[11px] " +
+                          (t.scope.fits >= 0.5
+                            ? "bg-accent/15 text-accent"
+                            : "bg-line/60 text-muted")
+                        }
+                      >
+                        {t.scope.fits >= 0.5 ? "방향 일치" : "방향과 거리 있음"}
+                        {t.scope.source === "jev"
+                          ? " " + Math.round(t.scope.fits * 100) + "%"
+                          : ""}
+                      </span>
+                    )}
                     {t.cites && <CiteLinks node={t} timeline={card.timeline} />}
                     {t.jev && (
                       <span
@@ -227,6 +346,7 @@ function Lineage({ card }: { card: Card }) {
             );
           })}
         </ol>
+        <Compare card={card} selected={selected} choose={choose} />
       </section>
       {n && (
         <section
