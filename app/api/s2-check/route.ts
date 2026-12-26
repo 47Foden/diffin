@@ -24,9 +24,10 @@ export async function GET(req: Request) {
           : res.ok
             ? "정상"
             : "Semantic Scholar 응답 오류";
-    const llm = await checkLLM();
+    const [llm, jev] = await Promise.all([checkLLM(), checkJev()]);
     return Response.json({
       ok: res.ok && llm.ok,
+      jev,
       s2: {
         hasKey: !!key,
         keyLength: key.length,
@@ -67,6 +68,42 @@ async function checkLLM() {
           : res.status === 429
             ? "LLM 사용 한도나 크레딧이 소진됐을 수 있어요."
             : "LLM 응답 오류",
+    };
+  } catch (e) {
+    return { hasKey: true, ok: false, hint: String(e) };
+  }
+}
+
+/** Lists TypeSafe models with the key (no text is sent to the model). JEV is optional. */
+async function checkJev() {
+  const key = process.env.TYPESAFE_API_KEY?.trim() || "";
+  if (!key)
+    return {
+      hasKey: false,
+      ok: false,
+      hint: "TYPESAFE_API_KEY가 없어 JEV 판정을 건너뜁니다.",
+    };
+  try {
+    const base = (
+      process.env.TYPESAFE_API_BASE || "https://api.typesafe.ai"
+    ).replace(/\/$/, "");
+    const res = await fetch(base + "/v1/models", {
+      headers: { Authorization: "Bearer " + key },
+      signal: AbortSignal.timeout(10000),
+      cache: "no-store",
+    });
+    return {
+      hasKey: true,
+      ok: res.ok,
+      status: res.status,
+      model: process.env.JEV_MODEL || "jev-latest",
+      hint: res.ok
+        ? "정상"
+        : res.status === 401
+          ? "TypeSafe 키가 거부됐어요. 키 값을 확인하세요."
+          : res.status === 429
+            ? "TypeSafe 요청 한도를 넘었어요."
+            : "TypeSafe 응답 오류",
     };
   } catch (e) {
     return { hasKey: true, ok: false, hint: String(e) };

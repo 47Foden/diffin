@@ -11,9 +11,11 @@ import {
   cosine,
 } from "./semanticScholar";
 import { buildChain, SIM_FLOOR, type Step } from "./chain";
+import { judgeAll } from "./steps/judge";
+import { jevEnabled } from "./jev";
 import { openLineage } from "./openLineage";
 import { normalize } from "./openreview";
-import type { Paper, Citation, Provider, Purpose } from "@/types";
+import type { Paper, Citation, Provider, Purpose, Verdict } from "@/types";
 export type Lineage = {
   provider: Provider;
   seed: Paper;
@@ -23,6 +25,8 @@ export type Lineage = {
   open?: { survey: Paper | null; related: Paper[]; arxiv: Paper[] };
   /** Timeline steps chosen by the citation chain, per purpose (S2 only). */
   chains?: Record<Purpose, Step[]>;
+  /** JEV verdicts per candidate paper ID (when TYPESAFE_API_KEY is set). */
+  verdicts?: Record<string, Verdict>;
 };
 
 const MAX_CANDIDATES = 25;
@@ -38,6 +42,24 @@ function dedupe(rows: Citation[]) {
 }
 
 const year = () => new Date().getFullYear();
+/** Order for JEV judging: LLM proposals and citing papers first, then by similarity. */
+function rankForJudging(
+  rows: Citation[],
+  vecs: Map<string, { vector?: number[] }>,
+  seed: Paper,
+) {
+  const origin = vecs.get(seed.id)?.vector;
+  const sim = (c: Citation) => {
+    const v = vecs.get(c.paper.id)?.vector;
+    return origin && v ? cosine(origin, v) : 0.5;
+  };
+  return [...rows].sort(
+    (a, b) =>
+      Number(b.proposedBy === "llm") - Number(a.proposedBy === "llm") ||
+      Number(!!b.contexts.length) - Number(!!a.contexts.length) ||
+      sim(b) - sim(a),
+  );
+}
 const loose = (
   paper: Paper,
   proposedBy: NonNullable<Citation["proposedBy"]>,
@@ -125,6 +147,18 @@ async function fromS2(
     vectors([seed.id, ...pool.map((c) => c.paper.id)]),
     new Map(),
   );
+  // JEV judges the strongest candidates first (it is cheap and fast; four at a time).
+  const verdicts = new Map<string, Verdict>();
+  const judge = (rows: Citation[], n: number) =>
+    jevEnabled()
+      ? judgeAll(
+          term,
+          seed,
+          rankForJudging(rows, vecs, seed).slice(0, n),
+          verdicts,
+        )
+      : Promise.resolve(verdicts);
+  await judge(pool, 30);
   // Each chosen step brings in its own citing papers (and their vectors).
   const expand = async (id: string) => {
     const rows = (await citations(id, 40)).map((c) =>
@@ -145,10 +179,27 @@ async function fromS2(
       new Map(),
     );
     fresh.forEach((v, k) => vecs.set(k, v));
+    await judge(rows, 10);
     return rows;
   };
-  const flow = await buildChain(seed, pool, "flow", vecs, expand, now);
-  const latest = await buildChain(seed, pool, "latest", vecs, expand, now);
+  const flow = await buildChain(
+    seed,
+    pool,
+    "flow",
+    vecs,
+    expand,
+    now,
+    verdicts,
+  );
+  const latest = await buildChain(
+    seed,
+    pool,
+    "latest",
+    vecs,
+    expand,
+    now,
+    verdicts,
+  );
   const origin = vecs.get(seed.id)?.vector;
   const decorate = (p: Paper): Paper => {
     const v = vecs.get(p.id);
@@ -187,6 +238,7 @@ async function fromS2(
       provider: "s2",
       followups,
       chains: { flow, latest },
+      ...(verdicts.size ? { verdicts: Object.fromEntries(verdicts) } : {}),
     },
   };
 }
@@ -241,13 +293,14 @@ async function loadLineage(
   progress?: (stage: number) => void,
 ) {
   const key =
-    "lineage-v9-" +
+    "lineage-v10-" +
     hash(
       JSON.stringify([
         concept,
         learnedContext,
         !!process.env.S2_API_KEY,
         !!process.env.LLM_API_KEY,
+        jevEnabled(),
       ]),
     );
   const hit = await get<Lineage>(key, 1);

@@ -6,6 +6,7 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 import { Cite, EvidencePanel } from "./Evidence";
 import { Badge, Summary } from "./PaperSummary";
 import SignalBadges from "./SignalBadges";
+import { JevPanel, JevSummary } from "./JevBars";
 function Layer({
   title,
   number,
@@ -113,6 +114,10 @@ function Lineage({ card }: { card: Card }) {
           {lecture ? "강의 p." + lecture.page + "에서 출발 · " : ""}
           연도순 {card.timeline.length}편 · 논문을 누르면 아래에 정리가 열려요
         </p>
+        <JevSummary
+          timeline={card.timeline}
+          coherence={card.judge?.coherence}
+        />
         <ol className="flex snap-x gap-3 overflow-x-auto pb-2" role="tablist">
           {card.timeline.map((t, i) => {
             const r = card.layer4.find((x) => x.paperId === t.paperId);
@@ -179,6 +184,20 @@ function Lineage({ card }: { card: Card }) {
                       </span>
                     )}
                     {t.cites && <CiteLinks node={t} timeline={card.timeline} />}
+                    {t.jev && (
+                      <span
+                        className={
+                          "mt-1 block w-fit rounded px-1.5 text-[11px] " +
+                          (t.jev.band === "accept"
+                            ? "bg-standard/15 text-standard"
+                            : t.jev.band === "review"
+                              ? "bg-frontier/15 text-frontier"
+                              : "bg-line/60 text-muted")
+                        }
+                      >
+                        JEV {Math.round(t.jev.sameLine * 100)}%
+                      </span>
+                    )}
                     {t.relaxed && (
                       <span className="sub mt-2 inline-block rounded bg-line/60 px-1.5 text-[11px]">
                         근거 약함
@@ -214,6 +233,7 @@ function Lineage({ card }: { card: Card }) {
             </p>
           )}
           <Summary row={row} abstract={first(n.paperId, "paper")?.text} />
+          {n.jev && <JevPanel v={n.jev} />}
           <div className="mt-5 border-t pt-3">
             <SignalBadges signals={n.signals} />
           </div>

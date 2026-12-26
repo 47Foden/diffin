@@ -1,5 +1,5 @@
 import { cosine, type Vector } from "./semanticScholar";
-import type { Paper, Citation, Purpose } from "@/types";
+import type { Paper, Citation, Purpose, Verdict } from "@/types";
 
 /**
  * Builds the timeline as a chain: the period from the origin to now is cut into year
@@ -59,6 +59,25 @@ export function bucketsFor(
   return buckets;
 }
 
+/**
+ * JEV's part of the score (0 without a verdict): continues the origin's method, replaces or
+ * extends it, fixes its limitation, size of the change and strength of the evidence.
+ * A confident verdict adds a little more; an unsure one counts as judged.
+ */
+export function jevScore(v?: Verdict) {
+  if (!v) return 0;
+  const changes =
+    v.relation.probabilities.replaces + v.relation.probabilities.extends;
+  return (
+    0.3 * v.sameLine +
+    0.2 * changes +
+    0.1 * v.solvesLimit +
+    0.05 * v.changeSize +
+    0.05 * v.evidence +
+    (v.band === "accept" ? 0.05 : 0)
+  );
+}
+
 const velocity = (p: Paper, now: number) =>
   p.citationCount / Math.max(1, now - p.year + 1);
 
@@ -69,6 +88,7 @@ export async function buildChain(
   vecs: Map<string, Vector>,
   expand?: (id: string) => Promise<Citation[]>,
   now = new Date().getFullYear(),
+  verdicts?: Map<string, Verdict>,
 ): Promise<Step[]> {
   const candidates = new Map(pool.map((c) => [c.paper.id, c]));
   const origin = vecs.get(seed.id)?.vector;
@@ -94,10 +114,13 @@ export async function buildChain(
       (cites(c, seed.id) ? 0.1 : 0) +
       0.06 * Math.log10(velocity(c.paper, now) + 1) +
       (c.isInfluential ? 0.05 : 0) +
-      (c.proposedBy === "llm" || c.proposedBy === "survey" ? 0.08 : 0)
+      (c.proposedBy === "llm" || c.proposedBy === "survey" ? 0.08 : 0) +
+      jevScore(verdicts?.get(c.paper.id))
     );
   }
   function eligible(c: Citation) {
+    // JEV judged it off this line of work (or a survey/benchmark): not a timeline step.
+    if (verdicts?.get(c.paper.id)?.band === "reject") return false;
     const so = simTo(c.paper.id, origin);
     if (so !== undefined && (so < SIM_FLOOR || so > SIM_CEILING)) return false;
     // Near copies of a chosen step (another version, a short paper) are skipped.

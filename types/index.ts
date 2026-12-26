@@ -59,6 +59,34 @@ export type TimelineNode = {
   similarity?: number;
   /** Checked citation links: cites the origin, and the closest earlier timeline paper it cites. */
   cites?: { origin: boolean; previous?: string };
+  /** JEV (TypeSafe decision model) verdict for this step, when TYPESAFE_API_KEY is set. */
+  jev?: Verdict;
+};
+/** Relations JEV chooses between (to the origin, and to the previous step). */
+export type JevRelation =
+  "replaces" | "extends" | "applies" | "compares" | "mentions";
+/** JEV's answers for one candidate paper. Probabilities and scores are 0–1. */
+export type Verdict = {
+  /** P(the paper directly continues the origin's method). */
+  sameLine: number;
+  paperType: { choice: string; probabilities: Record<string, number> };
+  relation: { choice: JevRelation; probabilities: Record<JevRelation, number> };
+  /** P(it proposes a fix for a limitation of the origin's approach). */
+  solvesLimit: number;
+  /** Size of the change, scores normalised to 0–1 (minor tweak → new paradigm). */
+  changeSize: number;
+  /** Strength of the evidence (none → stated in a citation sentence). */
+  evidence: number;
+  /** How easily an undergraduate with the lecture can follow it. */
+  undergradFit: number;
+  /** Judged against the previous timeline step (set after the chain is built). */
+  continues?: number;
+  previousRelation?: {
+    choice: JevRelation;
+    probabilities: Record<JevRelation, number>;
+  };
+  /** accept: confident; review: unsure (LLM relation decides); reject: off the line. */
+  band: "accept" | "review" | "reject";
 };
 export type Evidence = {
   id: string;
@@ -129,6 +157,8 @@ export type Card = {
     evidenceIds: string[];
   } | null;
   layer4: PaperDigest[];
+  /** JEV's judgement of the whole timeline. */
+  judge?: { coherence: number; model: string };
 };
 export type Concept = {
   concept: string;

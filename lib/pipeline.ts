@@ -2,7 +2,9 @@ import { lineage } from "./lineage";
 import { classifyRelations } from "./steps/relations";
 import { collect } from "./collect";
 import { buildTimeline } from "./select";
-import type { Purpose } from "@/types";
+import { judgePair, judgeTimeline } from "./steps/judge";
+import { jevEnabled, jevModel } from "./jev";
+import type { Purpose, Paper, TimelineNode } from "@/types";
 export async function research(
   concept: string,
   purpose: Purpose,
@@ -27,5 +29,65 @@ export async function research(
     purpose,
     l.chains?.[purpose],
   );
-  return { ...l, ...extra, relations, timeline };
+  const judged = await withJev(l, timeline);
+  return { ...l, ...extra, relations, ...judged };
+}
+
+/**
+ * JEV on the finished timeline: each step's candidate verdict (from the lineage), whether it
+ * continues the step before it, and how coherent the whole line is. Skipped without a key.
+ */
+async function withJev(
+  l: NonNullable<Awaited<ReturnType<typeof lineage>>>,
+  timeline: TimelineNode[],
+): Promise<{
+  timeline: TimelineNode[];
+  judge?: { coherence: number; model: string };
+}> {
+  if (!jevEnabled()) return { timeline };
+  const paperOf = (id: string): Paper | undefined =>
+    id === l.seed.id
+      ? l.seed
+      : l.followups.find((c) => c.paper.id === id)?.paper;
+  const nodes = await Promise.all(
+    timeline.map(async (n, i) => {
+      const verdict = l.verdicts?.[n.paperId];
+      if (!i || !verdict) return n;
+      const prev = paperOf(timeline[i - 1].paperId);
+      const c = l.followups.find((x) => x.paper.id === n.paperId);
+      const pair =
+        prev && c ? await judgePair(l.englishTerm, l.seed, prev, c) : null;
+      // A confident JEV verdict settles the evidence label; an unsure one leaves it to the
+      // LLM relation (signals.relation), as before.
+      const relaxed =
+        verdict.band === "accept"
+          ? false
+          : verdict.band === "reject"
+            ? true
+            : n.relaxed;
+      return {
+        ...n,
+        relaxed,
+        jev: {
+          ...verdict,
+          ...(pair?.continues !== undefined
+            ? { continues: pair.continues }
+            : {}),
+          ...(pair?.previousRelation
+            ? { previousRelation: pair.previousRelation }
+            : {}),
+        },
+      };
+    }),
+  );
+  const papers = nodes
+    .map((n) => paperOf(n.paperId))
+    .filter((p): p is Paper => !!p);
+  const coherence = await judgeTimeline(l.englishTerm, papers);
+  return {
+    timeline: nodes,
+    ...(coherence !== undefined
+      ? { judge: { coherence, model: jevModel() } }
+      : {}),
+  };
 }
