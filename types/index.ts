@@ -61,6 +61,18 @@ export type TimelineNode = {
   cites?: { origin: boolean; previous?: string };
   /** JEV (TypeSafe decision model) verdict for this step, when TYPESAFE_API_KEY is set. */
   jev?: Verdict;
+  /** Core development, transfer to another field, or an application; and the field. */
+  scope?: { kind: ScopeKind; domain: Domain; source: "jev" | "llm" };
+};
+export type ScopeKind = "core" | "domain_transfer" | "application";
+export type Domain = "nlp" | "vision" | "speech" | "multimodal" | "general";
+/** How a candidate relates to the concept's mechanism (JEV probabilities or an LLM answer). */
+export type Scope = {
+  /** P(the paper uses or improves the defined mechanism). */
+  usesMechanism: number;
+  scope: Record<ScopeKind, number>;
+  domain: Domain;
+  source: "jev" | "llm";
 };
 /** Relations JEV chooses between (to the origin, and to the previous step). */
 export type JevRelation =
@@ -73,6 +85,10 @@ export type Verdict = {
   relation: { choice: JevRelation; probabilities: Record<JevRelation, number> };
   /** P(it proposes a fix for a limitation of the origin's approach). */
   solvesLimit: number;
+  /** P(it uses or improves the concept's mechanism, as defined in one sentence). */
+  usesMechanism?: number;
+  scope?: { choice: ScopeKind; probabilities: Record<ScopeKind, number> };
+  domain?: { choice: Domain; probabilities: Record<Domain, number> };
   /** Size of the change, scores normalised to 0–1 (minor tweak → new paradigm). */
   changeSize: number;
   /** Strength of the evidence (none → stated in a citation sentence). */
@@ -159,6 +175,8 @@ export type Card = {
   layer4: PaperDigest[];
   /** JEV's judgement of the whole timeline. */
   judge?: { coherence: number; model: string };
+  /** The one-sentence mechanism definition the papers were judged against. */
+  definition?: string;
 };
 export type Concept = {
   concept: string;

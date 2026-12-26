@@ -194,14 +194,22 @@ export function findFrontier(citations: Citation[]) {
 }
 
 /** Papers S2's recommender finds similar to the seed, from all of computer science. */
-export async function recommend(id: string, limit = 50) {
-  const k = "recommend-v1-" + hash(id + ":" + limit);
+export async function recommend(
+  id: string,
+  limit = 50,
+  from: "all-cs" | "recent" = "all-cs",
+) {
+  const k =
+    "recommend-v1-" +
+    hash(id + ":" + limit + (from === "all-cs" ? "" : ":" + from));
   const hit = await get<Paper[]>(k, 7);
   if (hit) return hit;
   const body = await s2json<{ recommendedPapers?: Raw[] }>(
     "https://api.semanticscholar.org/recommendations/v1/papers/forpaper/" +
       encodeURIComponent(id) +
-      "?from=all-cs&limit=" +
+      "?from=" +
+      from +
+      "&limit=" +
       limit +
       "&fields=" +
       fields,
@@ -344,4 +352,22 @@ export async function vectors(ids: string[]): Promise<Map<string, Vector>> {
     }
   }
   return out;
+}
+
+/** Paper details for a list of IDs, in one batch request. */
+export async function papersById(ids: string[]): Promise<Paper[]> {
+  const unique = [...new Set(ids)].slice(0, 500);
+  if (!unique.length) return [];
+  const k = "papers-v1-" + hash(unique.join(","));
+  const hit = await get<Paper[]>(k, 30);
+  if (hit) return hit;
+  const rows = await s2json<(Raw | null)[]>(graph + "batch?fields=" + fields, {
+    method: "POST",
+    body: JSON.stringify({ ids: unique }),
+  });
+  const papers = (Array.isArray(rows) ? rows : [])
+    .filter((x): x is Raw => !!x?.paperId && !!x.title && !!x.year)
+    .map(paper);
+  await set(k, papers);
+  return papers;
 }

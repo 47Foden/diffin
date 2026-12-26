@@ -1,5 +1,5 @@
 import { get, set, hash } from "./cache";
-import { resolveSeed, makeQueries, proposeLineage } from "./steps/queries";
+import { makeQueries, proposeLineage } from "./steps/queries";
 import { proposalOnOpenSources } from "./steps/proposalOpen";
 import {
   citations,
@@ -11,11 +11,20 @@ import {
   cosine,
 } from "./semanticScholar";
 import { buildChain, SIM_FLOOR, type Step } from "./chain";
-import { judgeAll } from "./steps/judge";
+import { judgeAll, scopeFromVerdict } from "./steps/judge";
+import { classifyScope } from "./steps/scope";
+import { findOrigin, defineMechanism } from "./steps/origin";
 import { jevEnabled } from "./jev";
 import { openLineage } from "./openLineage";
 import { normalize } from "./openreview";
-import type { Paper, Citation, Provider, Purpose, Verdict } from "@/types";
+import type {
+  Paper,
+  Citation,
+  Provider,
+  Purpose,
+  Verdict,
+  Scope,
+} from "@/types";
 export type Lineage = {
   provider: Provider;
   seed: Paper;
@@ -27,6 +36,11 @@ export type Lineage = {
   chains?: Record<Purpose, Step[]>;
   /** JEV verdicts per candidate paper ID (when TYPESAFE_API_KEY is set). */
   verdicts?: Record<string, Verdict>;
+  /** Scope and field per candidate (JEV, or the LLM without a JEV key). */
+  scopes?: Record<string, Scope>;
+  /** One-sentence definition of the concept's mechanism used for judging. */
+  definition?: string;
+  originDomain?: string;
 };
 
 const MAX_CANDIDATES = 25;
@@ -86,12 +100,14 @@ async function fromS2(
   proposal: Awaited<ReturnType<typeof proposeLineage>>,
   progress?: (n: number) => void,
 ): Promise<{ result: Lineage | null; seed?: Paper }> {
-  const source = await resolveSeed(concept, learnedContext, plan);
+  // The origin is chosen by content, not by title words (lib/steps/origin.ts).
+  const source = await findOrigin(concept, learnedContext, plan);
   if (!source) return { result: null };
   progress?.(1);
   const seed = source.seed;
   const now = year();
   const term = plan?.englishTerm || concept;
+  const definition = await defineMechanism(concept, learnedContext, seed);
   const soft = <T>(label: string, p: Promise<T>, fallback: T) =>
     p.catch((e) => {
       console.warn("S2 " + label, String(e));
@@ -112,11 +128,14 @@ async function fromS2(
     recommend(seed.id, 40),
     [] as Paper[],
   );
-  const recent = await soft(
-    "recent search",
-    searchYears(term, now - 1 + "-", 30),
-    [] as Paper[],
-  );
+  // Recent papers come from S2's recommender (similar to the origin), not keyword search.
+  const recent = (
+    await soft(
+      "recent recommendations",
+      recommend(seed.id, 40, "recent"),
+      [] as Paper[],
+    )
+  ).filter((p) => p.year >= now - 2);
   const surveys = await soft(
     "survey search",
     searchYears(term + " survey", now - 3 + "-", 10),
@@ -149,15 +168,22 @@ async function fromS2(
   );
   // JEV judges the strongest candidates first (it is cheap and fast; four at a time).
   const verdicts = new Map<string, Verdict>();
-  const judge = (rows: Citation[], n: number) =>
-    jevEnabled()
-      ? judgeAll(
-          term,
-          seed,
-          rankForJudging(rows, vecs, seed).slice(0, n),
-          verdicts,
-        )
-      : Promise.resolve(verdicts);
+  // Scope (core / transfer to another field / application) and field of each candidate:
+  // from JEV when it is configured, otherwise from the LLM.
+  const scopes = new Map<string, Scope>();
+  const judge = async (rows: Citation[], n: number) => {
+    const top = rankForJudging(rows, vecs, seed).slice(0, n);
+    if (jevEnabled()) {
+      await judgeAll(term, seed, top, verdicts, definition);
+      for (const c of top) {
+        const v = verdicts.get(c.paper.id);
+        const sc = v && scopeFromVerdict(v);
+        if (sc) scopes.set(c.paper.id, sc);
+      }
+    }
+    const missing = top.filter((c) => !scopes.has(c.paper.id));
+    if (missing.length) await classifyScope(definition, seed, missing, scopes);
+  };
   await judge(pool, 30);
   // Each chosen step brings in its own citing papers (and their vectors).
   const expand = async (id: string) => {
@@ -190,6 +216,7 @@ async function fromS2(
     expand,
     now,
     verdicts,
+    scopes,
   );
   const latest = await buildChain(
     seed,
@@ -199,6 +226,7 @@ async function fromS2(
     expand,
     now,
     verdicts,
+    scopes,
   );
   const origin = vecs.get(seed.id)?.vector;
   const decorate = (p: Paper): Paper => {
@@ -239,6 +267,9 @@ async function fromS2(
       followups,
       chains: { flow, latest },
       ...(verdicts.size ? { verdicts: Object.fromEntries(verdicts) } : {}),
+      ...(scopes.size ? { scopes: Object.fromEntries(scopes) } : {}),
+      definition,
+      ...(source.domain ? { originDomain: source.domain } : {}),
     },
   };
 }
@@ -293,7 +324,7 @@ async function loadLineage(
   progress?: (stage: number) => void,
 ) {
   const key =
-    "lineage-v10-" +
+    "lineage-v11-" +
     hash(
       JSON.stringify([
         concept,

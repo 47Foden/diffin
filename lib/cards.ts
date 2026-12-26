@@ -27,7 +27,7 @@ export const input = z.object({
 });
 export type Input = z.infer<typeof input>;
 export const keyFor = (q: Input) =>
-  "card-v4-" +
+  "card-v5-" +
   hash(
     JSON.stringify([
       q.concept.trim().toLowerCase(),
@@ -95,6 +95,7 @@ export async function generate(q: Input, progress?: (n: number) => void) {
   );
   if (!result) throw new Insufficient({ ...discovery, reason: "card-failed" });
   if (data.judge) result.judge = data.judge;
+  if (data.definition) result.definition = data.definition;
   result.discovery = discovery;
   await set(key, result);
   return result;

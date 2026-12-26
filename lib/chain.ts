@@ -1,5 +1,6 @@
 import { cosine, type Vector } from "./semanticScholar";
-import type { Paper, Citation, Purpose, Verdict } from "@/types";
+import type { Paper, Citation, Purpose, Verdict, Scope } from "@/types";
+import { scopeOf } from "./steps/scope";
 
 /**
  * Builds the timeline as a chain: the period from the origin to now is cut into year
@@ -19,6 +20,8 @@ export type Step = { id: string; frontier: boolean };
 /** SPECTER2 similarity below this: another topic. Above the upper bound: a near copy. */
 export const SIM_FLOOR = 0.6;
 export const SIM_CEILING = 0.985;
+/** At least this many steps should develop the mechanism itself (scope "core"). */
+export const MIN_CORE = 3;
 const LAMBDA = 0.7;
 
 /**
@@ -89,6 +92,7 @@ export async function buildChain(
   expand?: (id: string) => Promise<Citation[]>,
   now = new Date().getFullYear(),
   verdicts?: Map<string, Verdict>,
+  scopes?: Map<string, Scope>,
 ): Promise<Step[]> {
   const candidates = new Map(pool.map((c) => [c.paper.id, c]));
   const origin = vecs.get(seed.id)?.vector;
@@ -115,10 +119,51 @@ export async function buildChain(
       0.06 * Math.log10(velocity(c.paper, now) + 1) +
       (c.isInfluential ? 0.05 : 0) +
       (c.proposedBy === "llm" || c.proposedBy === "survey" ? 0.08 : 0) +
-      jevScore(verdicts?.get(c.paper.id))
+      jevScore(verdicts?.get(c.paper.id)) +
+      scopeScore(c.paper.id, prev)
     );
   }
+  // Balance: the mechanism itself should develop (core), with at most one transfer to
+  // another field; applications are not steps.
+  const kind = (id: string) => scopeOf(scopes?.get(id));
+  function scopeScore(id: string, prev: string) {
+    const sc = scopes?.get(id);
+    if (!sc) return 0;
+    const sameFieldTransfer =
+      kind(id) === "domain_transfer" && scopes?.get(prev)?.domain === sc.domain;
+    return (
+      0.3 * sc.usesMechanism +
+      0.2 * sc.scope.core -
+      (sameFieldTransfer ? 0.15 : 0)
+    );
+  }
+  function balanced(c: Citation) {
+    const sc = scopes?.get(c.paper.id);
+    if (!sc) return true;
+    const k = kind(c.paper.id);
+    if (k === "application" || sc.usesMechanism <= 0.3) return false;
+    if (
+      k === "domain_transfer" &&
+      chosen.some((id) => kind(id) === "domain_transfer")
+    )
+      return false;
+    return true;
+  }
+  /** The best candidate; a core one first when the remaining slots are needed for core papers. */
+  function prefer(ranked: Citation[]) {
+    if (needsCore()) {
+      const core = ranked.find((c) => kind(c.paper.id) === "core");
+      if (core) return core;
+    }
+    return ranked[0];
+  }
+  /** When the remaining slots are needed for core papers, only core papers qualify. */
+  function needsCore() {
+    const core = chosen.filter((id) => kind(id) === "core").length;
+    return total() - steps.length <= Math.min(MIN_CORE, total()) - core;
+  }
   function eligible(c: Citation) {
+    if (!balanced(c)) return false;
     // JEV judged it off this line of work (or a survey/benchmark): not a timeline step.
     if (verdicts?.get(c.paper.id)?.band === "reject") return false;
     const so = simTo(c.paper.id, origin);
@@ -149,11 +194,14 @@ export async function buildChain(
     }
   }
   const buckets = bucketsFor(seed.year, now, purpose);
-  const total = buckets.reduce((a, b) => a + b.slots, 0);
+  const slotCount = buckets.reduce((a, b) => a + b.slots, 0);
+  function total() {
+    return slotCount;
+  }
   for (const [bi, b] of buckets.entries()) {
     for (let k = 0; k < b.slots; k++) {
       const prev = chosen.at(-1) || seed.id;
-      const best = [...candidates.values()]
+      const ranked = [...candidates.values()]
         .filter(
           (c) =>
             c.paper.id !== seed.id &&
@@ -162,7 +210,8 @@ export async function buildChain(
             c.paper.year <= b.to &&
             eligible(c),
         )
-        .sort((x, y) => score(y, prev) - score(x, prev))[0];
+        .sort((x, y) => score(y, prev) - score(x, prev));
+      const best = prefer(ranked);
       if (!best) break;
       await take(
         best,
@@ -172,9 +221,9 @@ export async function buildChain(
     }
   }
   // Empty buckets: fill with the best remaining papers after the origin, by the same score.
-  while (steps.length < total) {
+  while (steps.length < total()) {
     const prev = chosen.at(-1) || seed.id;
-    const best = [...candidates.values()]
+    const ranked = [...candidates.values()]
       .filter(
         (c) =>
           c.paper.id !== seed.id &&
@@ -183,7 +232,8 @@ export async function buildChain(
           c.paper.year <= now &&
           eligible(c),
       )
-      .sort((x, y) => score(y, prev) - score(x, prev))[0];
+      .sort((x, y) => score(y, prev) - score(x, prev));
+    const best = prefer(ranked);
     if (!best) break;
     chosen.push(best.paper.id);
     steps.push({ id: best.paper.id, frontier: best.paper.year >= now - 1 });

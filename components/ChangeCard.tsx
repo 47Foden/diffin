@@ -6,7 +6,7 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 import { Cite, EvidencePanel } from "./Evidence";
 import { Badge, Summary } from "./PaperSummary";
 import SignalBadges from "./SignalBadges";
-import { JevPanel, JevSummary } from "./JevBars";
+import { JevPanel, JevSummary, scopeLabel, domainLabel } from "./JevBars";
 function Layer({
   title,
   number,
@@ -114,6 +114,11 @@ function Lineage({ card }: { card: Card }) {
           {lecture ? "강의 p." + lecture.page + "에서 출발 · " : ""}
           연도순 {card.timeline.length}편 · 논문을 누르면 아래에 정리가 열려요
         </p>
+        {card.definition && (
+          <p className="sub -mt-3 mb-5 text-xs">
+            판정 기준 정의 · <span className="text-ink">{card.definition}</span>
+          </p>
+        )}
         <JevSummary
           timeline={card.timeline}
           coherence={card.judge?.coherence}
@@ -181,6 +186,19 @@ function Lineage({ card }: { card: Card }) {
                         <span className="font-mono">
                           {Math.round(t.similarity * 100)}
                         </span>
+                      </span>
+                    )}
+                    {t.scope && t.role !== "원조" && (
+                      <span
+                        className={
+                          "mt-2 block w-fit rounded px-1.5 text-[11px] " +
+                          (t.scope.kind === "core"
+                            ? "bg-standard/15 text-standard"
+                            : "bg-frontier/15 text-frontier")
+                        }
+                      >
+                        {scopeLabel[t.scope.kind]} ·{" "}
+                        {domainLabel[t.scope.domain]}
                       </span>
                     )}
                     {t.cites && <CiteLinks node={t} timeline={card.timeline} />}

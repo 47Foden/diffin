@@ -1,4 +1,23 @@
-import type { Verdict, JevRelation, TimelineNode } from "@/types";
+import type {
+  Verdict,
+  JevRelation,
+  TimelineNode,
+  ScopeKind,
+  Domain,
+} from "@/types";
+
+export const scopeLabel: Record<ScopeKind, string> = {
+  core: "핵심 발전",
+  domain_transfer: "분야 확장",
+  application: "응용",
+};
+export const domainLabel: Record<Domain, string> = {
+  nlp: "NLP",
+  vision: "Vision",
+  speech: "Speech",
+  multimodal: "Multimodal",
+  general: "범용",
+};
 
 const pct = (x: number) => Math.round(x * 100);
 const bandLabel: Record<Verdict["band"], [string, string]> = {
@@ -83,6 +102,40 @@ function RelationBar({
             <i className={"size-2 rounded-full " + relationColor[k]} />
             {relationLabel[k]}{" "}
             <span className="font-mono">{pct(probabilities[k] || 0)}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A stacked bar of named parts with a legend. */
+function StackBar({
+  title,
+  parts,
+}: {
+  title: string;
+  parts: { label: string; value: number; tone: string }[];
+}) {
+  const total = parts.reduce((a, p) => a + p.value, 0) || 1;
+  return (
+    <div className="text-xs">
+      <p className="sub mb-1.5">{title}</p>
+      <div className="flex h-3 overflow-hidden rounded-full bg-line">
+        {parts.map((p) => (
+          <span
+            key={p.label}
+            className={p.tone}
+            style={{ width: (100 * p.value) / total + "%" }}
+            title={p.label + " " + pct(p.value) + "%"}
+          />
+        ))}
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+        {parts.map((p) => (
+          <span key={p.label} className="flex items-center gap-1">
+            <i className={"size-2 rounded-full " + p.tone} />
+            {p.label} <span className="font-mono">{pct(p.value)}</span>
           </span>
         ))}
       </div>

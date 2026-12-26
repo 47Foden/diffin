@@ -4,6 +4,7 @@ import { collect } from "./collect";
 import { buildTimeline } from "./select";
 import { judgePair, judgeTimeline } from "./steps/judge";
 import { jevEnabled, jevModel } from "./jev";
+import { scopeOf } from "./steps/scope";
 import type { Purpose, Paper, TimelineNode } from "@/types";
 export async function research(
   concept: string,
@@ -29,7 +30,15 @@ export async function research(
     purpose,
     l.chains?.[purpose],
   );
-  const judged = await withJev(l, timeline);
+  // Scope and field of each step (core / transfer to another field), from JEV or the LLM.
+  const scoped = timeline.map((n) => {
+    const sc = l.scopes?.[n.paperId];
+    const kind = scopeOf(sc);
+    return sc && kind
+      ? { ...n, scope: { kind, domain: sc.domain, source: sc.source } }
+      : n;
+  });
+  const judged = await withJev(l, scoped);
   return { ...l, ...extra, relations, ...judged };
 }
 

@@ -1,5 +1,14 @@
 import { decide, noul, level, type Answer, type Question } from "../jev";
-import type { Paper, Citation, Verdict, JevRelation } from "@/types";
+import type {
+  Paper,
+  Citation,
+  Verdict,
+  JevRelation,
+  ScopeKind,
+  Domain,
+  Scope,
+} from "@/types";
+import { scopeKinds, domains } from "./scope";
 
 /**
  * JEV decision items for one candidate paper. Questions are phrased positively (decision
@@ -29,7 +38,43 @@ const relations: Record<JevRelation, unknown> = {
 
 export const candidateQuestions = (
   concept: string,
+  definition?: string,
 ): Record<string, Question> => ({
+  ...(definition
+    ? {
+        uses_mechanism: {
+          type: "noul" as const,
+          instructions:
+            "candidate는 다음 메커니즘을 사용하거나 개선한다(제목에 개념 이름이 없어도 된다): " +
+            definition,
+        },
+      }
+    : {}),
+  scope: {
+    type: "choice",
+    instructions: "candidate가 '" + concept + "'의 메커니즘과 맺는 범위",
+    criteria: {
+      core: {
+        what: "메커니즘 자체를 발전시킴(구조·연산·학습 방식·효율 개선)",
+        not_for: "메커니즘을 그대로 다른 분야나 과제에 쓴 경우",
+      },
+      domain_transfer: {
+        what: "메커니즘을 원래와 다른 분야(예: 언어 → 비전)로 처음 확장함",
+      },
+      application: { what: "메커니즘을 특정 과제·데이터에 적용함" },
+    },
+  },
+  domain: {
+    type: "choice",
+    instructions: "candidate의 연구 분야",
+    criteria: {
+      nlp: { what: "자연어 처리" },
+      vision: { what: "컴퓨터 비전" },
+      speech: { what: "음성" },
+      multimodal: { what: "여러 입력 형태(이미지+텍스트 등)" },
+      general: { what: "분야에 묶이지 않는 효율화·이론·학습 방법" },
+    },
+  },
   same_line: {
     type: "noul",
     instructions:
@@ -112,7 +157,11 @@ export function band(v: Omit<Verdict, "band">): Verdict["band"] {
     v.paperType.choice !== "method" &&
     (v.paperType.probabilities[v.paperType.choice] ?? 0) >= 0.6 &&
     ["survey", "benchmark"].includes(v.paperType.choice);
-  if (v.sameLine <= 0.4 || nonMethod) return "reject";
+  // Off the mechanism, or an application of it: not a step in its development.
+  const application = (v.scope?.probabilities.application ?? 0) >= 0.6;
+  const offMechanism = v.usesMechanism !== undefined && v.usesMechanism <= 0.3;
+  if (v.sameLine <= 0.4 || nonMethod || application || offMechanism)
+    return "reject";
   const changes =
     v.relation.probabilities.replaces + v.relation.probabilities.extends;
   return v.sameLine >= 0.8 && changes >= 0.5 ? "accept" : "review";
@@ -122,14 +171,16 @@ export async function judgeCandidate(
   concept: string,
   origin: Paper,
   c: Citation,
+  definition?: string,
 ): Promise<Verdict | null> {
   const a = await decide(
     {
       concept,
+      ...(definition ? { definition } : {}),
       origin: describe(origin),
       candidate: describe(c.paper, c.contexts),
     },
-    candidateQuestions(concept),
+    candidateQuestions(concept, definition),
   );
   if (!a) return null;
   const sameLine = noul(a.same_line);
@@ -142,10 +193,16 @@ export async function judgeCandidate(
     "analysis",
   ] as const);
   if (sameLine === undefined || !relation || !paperType) return null;
+  const scope = choiceOf(a.scope, scopeKinds);
+  const domain = choiceOf(a.domain, domains);
+  const usesMechanism = noul(a.uses_mechanism);
   const v = {
     sameLine,
     paperType,
     relation,
+    ...(usesMechanism !== undefined ? { usesMechanism } : {}),
+    ...(scope ? { scope } : {}),
+    ...(domain ? { domain } : {}),
     solvesLimit: noul(a.solves_limit) ?? 0,
     changeSize: level(a.change_size, 4) ?? 0,
     evidence: level(a.evidence, 4) ?? 0,
@@ -160,12 +217,13 @@ export async function judgeAll(
   origin: Paper,
   rows: Citation[],
   into: Map<string, Verdict>,
+  definition?: string,
 ) {
   await Promise.all(
     rows
       .filter((c) => !into.has(c.paper.id))
       .map(async (c) => {
-        const v = await judgeCandidate(concept, origin, c);
+        const v = await judgeCandidate(concept, origin, c, definition);
         if (v) into.set(c.paper.id, v);
       }),
   );
@@ -229,4 +287,15 @@ export async function judgeTimeline(concept: string, papers: Paper[]) {
     },
   );
   return level(a?.coherence, 4);
+}
+
+/** The scope part of a JEV verdict, in the shape the chain's balance rules use. */
+export function scopeFromVerdict(v: Verdict): Scope | undefined {
+  if (!v.scope) return undefined;
+  return {
+    usesMechanism: v.usesMechanism ?? v.sameLine,
+    scope: v.scope.probabilities as Record<ScopeKind, number>,
+    domain: (v.domain?.choice || "general") as Domain,
+    source: "jev",
+  };
 }
