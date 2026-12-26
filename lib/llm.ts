@@ -5,17 +5,36 @@ import { z } from "zod";
  * completions API. LLM_BASE_URL picks the provider (OpenAI by default; an OpenRouter key,
  * "sk-or-…", goes to OpenRouter by itself) and LLM_MODEL the model.
  */
+/** An env value as pasted: surrounding spaces, newlines and quotes removed. */
+const clean = (v?: string) =>
+  (v || "")
+    .trim()
+    .replace(/^(["'])(.*)\1$/, "$2")
+    .trim();
+/** Where a key belongs when LLM_BASE_URL is not set, from its prefix. */
+function provider(key: string) {
+  if (key.startsWith("sk-or-"))
+    return {
+      base: "https://openrouter.ai/api/v1",
+      model: "openai/gpt-4.1-mini",
+    };
+  if (key.startsWith("sk-ant-"))
+    return { base: "https://api.anthropic.com/v1", model: "claude-haiku-5-5" };
+  if (key.startsWith("AIza"))
+    return {
+      base: "https://generativelanguage.googleapis.com/v1beta/openai",
+      model: "gemini-2.5-flash",
+    };
+  return { base: "https://api.openai.com/v1", model: "gpt-4.1-mini" };
+}
 export function llmConfig() {
-  const key = process.env.LLM_API_KEY?.trim() || "";
-  const base = (
-    process.env.LLM_BASE_URL?.trim() ||
-    (key.startsWith("sk-or-")
-      ? "https://openrouter.ai/api/v1"
-      : "https://api.openai.com/v1")
-  ).replace(/\/$/, "");
-  const model =
-    process.env.LLM_MODEL?.trim() ||
-    (base.includes("openrouter") ? "openai/gpt-4.1-mini" : "gpt-4.1-mini");
+  const key = clean(process.env.LLM_API_KEY);
+  const guess = provider(key);
+  const base = (clean(process.env.LLM_BASE_URL) || guess.base).replace(
+    /\/$/,
+    "",
+  );
+  const model = clean(process.env.LLM_MODEL) || guess.model;
   return { key, base, model };
 }
 
@@ -40,7 +59,11 @@ export async function completion(
   timeout = 60000,
 ): Promise<Response> {
   const { key, base, model } = llmConfig();
-  if (!key) throw new LLMError(0, "LLM_API_KEY가 설정되지 않았어요.");
+  if (!key)
+    throw new LLMError(
+      0,
+      "서버에 LLM_API_KEY가 없어요. Vercel 프로젝트 Settings → Environment Variables에 넣고 다시 배포해 주세요(.env 파일은 배포되지 않아요).",
+    );
   let payload: Record<string, unknown> = { model, ...body };
   for (let i = 0; i < 5; i++) {
     const res = await fetch(base + "/chat/completions", {
@@ -94,6 +117,7 @@ export async function completion(
 /** A user-facing reason for a failed model call. */
 export function llmReason(e: unknown) {
   if (!(e instanceof LLMError)) return "LLM에 연결하지 못했어요: " + String(e);
+  if (e.status === 0) return e.message;
   if (e.status === 401)
     return "LLM 키가 거부됐어요(401). LLM_API_KEY를 확인해 주세요.";
   if (e.status === 404)
@@ -131,7 +155,7 @@ export function callJSON<T>(
   userPrompt: string,
   schema: z.ZodType<T>,
 ): Promise<T | null> {
-  if (!process.env.LLM_API_KEY) return Promise.resolve(null);
+  if (!llmConfig().key) return Promise.resolve(null);
   return slot(() => once(systemPrompt, userPrompt, schema).catch(() => null));
 }
 

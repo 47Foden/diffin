@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+// Runs against a real PostgreSQL only when TEST_DATABASE_URL is set.
+const url = process.env.TEST_DATABASE_URL;
+test("sessions and messages in PostgreSQL", { skip: !url }, async () => {
+  process.env.DATABASE_URL = url;
+  const store = await import("@/lib/chatStore");
+  const { shared } = await import("@/lib/sharedCache");
+  assert.equal(store.usesDatabase(), true);
+  const owner = "aaaaaaaa-2222-4333-8444-555555555555";
+  const id = await store.createSession(
+    owner,
+    "Transformer · 비전",
+    "Transformer",
+    {
+      concept: "Transformer",
+      context: "비전",
+    },
+  );
+  await store.addMessage(owner, id, { role: "user", content: "질문" });
+  await store.addMessage(owner, id, { role: "assistant", content: "답" });
+  const [s] = await store.listSessions(owner);
+  assert.equal(s.id, id);
+  assert.equal(s.query?.context, "비전");
+  assert.deepEqual(
+    (await store.getMessages(owner, id))!.map((m) => m.content),
+    ["질문", "답"],
+  );
+  const other = "bbbbbbbb-2222-4333-8444-555555555555";
+  assert.equal(await store.getMessages(other, id), null);
+  assert.equal(await store.deleteSession(other, id), false);
+  assert.equal(await store.deleteSession(owner, id), true);
+  assert.equal(await store.getMessages(owner, id), null);
+  delete process.env.DIFFIN_CACHE;
+  await shared("search-unit", 0, { a: 1 });
+  assert.deepEqual(await shared("search-unit", 1), { a: 1 });
+  const { sql } = await import("@/lib/db");
+  await sql().end();
+});

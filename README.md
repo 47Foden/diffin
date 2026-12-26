@@ -68,11 +68,11 @@ Semantic Scholar(S2)가 기본 검색 경로이고, arXiv가 유일한 대안입
 5. [OpenReview](https://docs.openreview.net/)의 제목 일치 공개 리뷰와 수동 자료를 보완합니다. `data/adoption.json`은 paperTitle과 adoptedBy 배열(name, source, url), `data/explainers.json`은 paperTitle, text, url 객체입니다. alphaXiv는 arXiv 논문에 대한 추가 열람 링크입니다.
 6. POST /api/card는 JSON 또는 Accept: text/event-stream을 지원합니다. 카드가 완성되지 않으면 저장본 또는 확보된 논문 목록을 보여줍니다. HTTP 422 또는 SSE status 422의 data.discovery에 관련 연구가 포함될 수 있습니다. POST /api/chat은 최근 6개 대화와 캐시된 카드 근거만 사용합니다.
 
-## 캐시 및 선택적 Supabase 연동
+## 캐시 및 선택적 PostgreSQL 연동
 
 최신 검색과 수집 결과는 1일, 인용·서베이는 30일, 제목으로 확인한 공개 출발 논문은 90일 동안 재사용합니다. 본문은 arXiv 버전별, 관계 분류는 각 논문의 초록과 인용 문장별로 저장합니다. 최신 카드 1일, 흐름 카드 7일 이후에는 이전 결과를 표시하면서 갱신을 시도합니다. 외부 서비스의 일시적 제한으로 결과가 불완전할 수 있습니다.
 
-여러 인스턴스에서 공개 논문 자료를 재사용하려면 Supabase SQL Editor에서 [scripts/cache.sql](scripts/cache.sql)을 실행하고 서버의 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY를 설정하세요. 서비스 키는 브라우저에 노출하지 마세요. 공유 대상은 공개 검색·인용·원문 발췌·관계 분류이며 강의 파일, 개인별 카드, 대화는 제외됩니다. DIFFIN_CACHE를 명시한 경우 격리를 위해 파일만 사용합니다. Supabase를 설정하지 않아도 앱은 동작합니다.
+여러 인스턴스에서 공개 논문 자료를 재사용하려면 서버에 `DATABASE_URL`(PostgreSQL 연결 문자열)을 설정하세요. 표는 자동으로 만들어집니다. 공유 대상은 공개 검색·인용·원문 발췌·관계 분류이며 강의 파일과 개인별 카드는 제외됩니다. DIFFIN_CACHE를 명시한 경우 격리를 위해 파일만 사용합니다. 설정하지 않아도 앱은 동작합니다.
 
 ## 배포 및 데이터 관리
 
@@ -86,5 +86,5 @@ Vercel의 Framework Preset은 **Next.js**, 루트는 저장소 최상위, 빌드
 - 논문마다 "이 논문이 추천된 이유"(함께 읽을 연구는 "함께 읽으면 좋은 이유")를 누르면 옆 패널에 선정 근거와 JEV 추천 확률 막대가 열립니다.
 - "질문하기"는 오른쪽 패널의 일반 챗봇입니다(LLM, Markdown·LaTeX). 카드는 참고 자료로만 줍니다.
 - 탐색하기를 누를 때마다 세션이 하나 만들어져 왼쪽 목록에 제목(개념 · 방향)과 함께 쌓이고, 누르면 그 타임라인과 질문 기록이 다시 열립니다. 삭제할 수 있습니다.
-- LLM은 OpenAI 호환 API면 됩니다: `LLM_API_KEY`, `LLM_MODEL`, 필요하면 `LLM_BASE_URL`(OpenRouter 키 `sk-or-…`는 자동). 모델이 temperature나 JSON 모드를 거부하면 빼고 다시 보냅니다. `/api/s2-check`가 실제 요청 한 번으로 키·모델을 확인하고 실패 이유를 알려 줍니다.
-- 세션과 질문 기록은 Supabase에 저장됩니다. Supabase SQL 편집기에서 `scripts/chat.sql`을 한 번 실행하고 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`를 설정하세요. 설정이 없으면 서버 임시 파일에 저장되며 Vercel에서는 인스턴스가 바뀌면 사라집니다. 로그인 없이 브라우저마다 무작위 ID로 구분합니다.
+- LLM은 OpenAI 호환 API면 됩니다: `LLM_API_KEY`, `LLM_MODEL`, 필요하면 `LLM_BASE_URL`(키 접두어로 자동 선택: `sk-or-` OpenRouter, `sk-ant-` Anthropic, `AIza` Gemini, 그 외 OpenAI. 값 앞뒤 공백·따옴표는 지움). 모델이 temperature나 JSON 모드를 거부하면 빼고 다시 보냅니다. `/api/s2-check`가 실제 요청 한 번으로 키·모델을 확인하고 실패 이유를 알려 줍니다.
+- 세션과 질문 기록, 공유 연구 캐시는 PostgreSQL에 저장됩니다. `DATABASE_URL`(또는 `POSTGRES_URL`)에 연결 문자열만 넣으면 첫 요청 때 표를 만듭니다(`lib/db.ts`, 참고용 `scripts/schema.sql`). Vercel에서는 Marketplace의 Neon Postgres를 연결하면 이 변수가 자동으로 들어갑니다. 없으면 서버 임시 파일에 저장되며 인스턴스가 바뀌면 사라집니다. 로그인 없이 브라우저마다 무작위 ID로 구분합니다.
