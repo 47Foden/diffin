@@ -3,9 +3,25 @@ import type { Card } from "@/types";
 import { generate, input, Insufficient, keyFor, cardDays } from "@/lib/cards";
 import { snapshot } from "@/lib/snapshots";
 import { Upstream } from "@/lib/http";
+import { ownerId, saveCard } from "@/lib/chatStore";
+
+// A first search can take a few minutes (S2 is paced at one request a second).
+export const maxDuration = 300;
+
 export async function POST(req: Request) {
-  const q = input.safeParse(await req.json().catch(() => null));
+  const raw = await req.json().catch(() => null);
+  const q = input.safeParse(raw);
   if (!q.success) return Response.json({ error: "input" }, { status: 400 });
+  // The finished card is kept in the search's session, even if the page has disconnected,
+  // so the page can pick it up and reopening the session does not search again.
+  const owner = req.headers.get("x-diffin-owner") || "";
+  const session = typeof raw?.session === "string" ? raw.session : "";
+  const keep = async (data: unknown) => {
+    if (ownerId.test(owner) && ownerId.test(session))
+      await saveCard(owner, session, data).catch((e) =>
+        console.warn("save card", String(e)),
+      );
+  };
   async function run(progress?: (stage: number) => void) {
     const start = Date.now();
     try {
@@ -22,6 +38,7 @@ export async function POST(req: Request) {
         );
         progress?.(stage);
       });
+      await keep(data);
       return { status: 200, data };
     } catch (e) {
       const reason =
@@ -75,12 +92,23 @@ export async function POST(req: Request) {
             new TextEncoder().encode("data: " + JSON.stringify(event) + "\n\n"),
           );
       };
+      // A comment line every 15 s keeps proxies from closing a quiet stream.
+      const ping = setInterval(() => {
+        if (!req.signal.aborted)
+          try {
+            c.enqueue(new TextEncoder().encode(": ping\n\n"));
+          } catch {}
+      }, 15000);
       const key = keyFor(q.data!);
       if (!q.data!.demo && !(await get<Card>(key, cardDays(q.data!)))) {
         const previous = await get<Card>(key);
         if (previous) send({ previous });
       }
-      send(await run((stage) => send({ stage })));
+      try {
+        send(await run((stage) => send({ stage })));
+      } finally {
+        clearInterval(ping);
+      }
       if (!req.signal.aborted) c.close();
     },
   });

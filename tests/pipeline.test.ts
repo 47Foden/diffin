@@ -127,6 +127,8 @@ for (const open of [false, true])
       const events = (await response.text())
         .trim()
         .split("\n\n")
+        // Keep-alive ": ping" lines carry no event.
+        .filter((x) => x.startsWith("data: "))
         .map((x) => JSON.parse(x.slice(6)));
       assert.deepEqual(
         events.slice(0, -1).map((e) => e.stage),

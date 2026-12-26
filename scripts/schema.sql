@@ -5,6 +5,7 @@ create table if not exists diffin_sessions (
   title text not null,
   concept text,
   query jsonb,
+  card jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

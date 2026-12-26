@@ -8,8 +8,18 @@ import postgres from "postgres";
 let client: postgres.Sql | null = null;
 let ready: Promise<void> | null = null;
 
+/** The names hosting integrations give the connection string (Neon, Vercel, Prisma). */
+const urlNames = [
+  "DATABASE_URL",
+  "POSTGRES_URL",
+  "POSTGRES_PRISMA_URL",
+  "NEON_DATABASE_URL",
+  "DATABASE_URL_UNPOOLED",
+];
 export const databaseUrl = () =>
-  (process.env.DATABASE_URL || process.env.POSTGRES_URL || "").trim();
+  (urlNames.map((n) => process.env[n]).find((v) => v?.trim()) || "")
+    .trim()
+    .replace(/^(["'])(.*)\1$/, "$2");
 export const usesDatabase = () =>
   !!databaseUrl() && process.env.NODE_ENV !== "test";
 
@@ -43,6 +53,8 @@ export function migrate() {
       created_at timestamptz not null default now(),
       updated_at timestamptz not null default now()
     )`;
+    // The finished card of the session, so reopening it does not search again.
+    await db`alter table diffin_sessions add column if not exists card jsonb`;
     await db`create index if not exists diffin_sessions_owner on diffin_sessions (owner, updated_at desc)`;
     await db`create table if not exists diffin_messages (
       id bigserial primary key,

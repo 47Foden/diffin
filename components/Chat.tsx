@@ -7,7 +7,15 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import type { Input } from "@/lib/cards";
-import { ownerId, ownerHeaders, sessionsChanged } from "@/lib/owner";
+import {
+  ownerId,
+  ownerHeaders,
+  sessionsChanged,
+  localChat,
+  rememberChat,
+  localSessions,
+  touchSession,
+} from "@/lib/owner";
 
 type Turn = { role: "user" | "assistant"; content: string };
 
@@ -93,10 +101,14 @@ export default function Chat({
   }, [open]);
   useEffect(() => {
     if (!sessionId) return;
+    // The server copy, or this browser's when the server has none.
     fetch("/api/sessions/" + sessionId, { headers: ownerHeaders() })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && set(d.messages || []))
-      .catch(() => {});
+      .catch(() => null)
+      .then((d) => {
+        const local = localChat(sessionId);
+        set(d?.messages?.length ? d.messages : local);
+      });
   }, [sessionId]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
@@ -119,6 +131,8 @@ export default function Chat({
           sessionId,
           question: text,
           card: query,
+          title: localSessions().find((x) => x.id === sessionId)?.title,
+          history: before.slice(-16),
         }),
       });
       if (!r.ok || !r.body) throw Error(await r.text());
@@ -130,6 +144,12 @@ export default function Chat({
         content += chunk.value;
         set([...before, asked, { role: "assistant", content }]);
       }
+      rememberChat(sessionId, [
+        ...before,
+        asked,
+        { role: "assistant", content },
+      ]);
+      touchSession(sessionId);
       sessionsChanged();
     } catch (e) {
       set([...before, asked]);

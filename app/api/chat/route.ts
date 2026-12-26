@@ -2,7 +2,12 @@ import { z } from "zod";
 import { snapshot } from "@/lib/snapshots";
 import { input, keyFor } from "@/lib/cards";
 import { get } from "@/lib/cache";
-import { ownerId, getMessages, addMessage } from "@/lib/chatStore";
+import {
+  ownerId,
+  getMessages,
+  addMessage,
+  ensureSession,
+} from "@/lib/chatStore";
 import { completion, llmReason } from "@/lib/llm";
 import type { Card } from "@/types";
 
@@ -15,6 +20,17 @@ const schema = z.object({
   owner: z.string().regex(ownerId),
   sessionId: z.string().regex(ownerId),
   question: z.string().trim().min(1).max(4000),
+  /** Title and the page's copy of the conversation, used when the store lost the session. */
+  title: z.string().max(120).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().max(20000),
+      }),
+    )
+    .max(40)
+    .optional(),
   card: input.partial().optional(),
 });
 
@@ -50,8 +66,21 @@ export async function POST(req: Request) {
       (await snapshot(c.data));
 
   const sessionId = q.sessionId;
-  const old = await getMessages(q.owner, sessionId).catch(() => null);
-  if (!old) return new Response("세션을 찾지 못했어요.", { status: 404 });
+  let old = await getMessages(q.owner, sessionId).catch(() => null);
+  if (!old) {
+    // Without a database the server copy can vanish with its instance: make it again from
+    // the page's copy instead of failing.
+    await ensureSession(
+      q.owner,
+      sessionId,
+      q.title || q.question.slice(0, 40),
+      card?.concept || c.data?.concept,
+      c.data ? { concept: c.data.concept } : undefined,
+    ).catch(() => {});
+    for (const m of q.history || [])
+      await addMessage(q.owner, sessionId, m).catch(() => {});
+    old = q.history || [];
+  }
   const history = old.slice(-16);
   await addMessage(q.owner, sessionId, { role: "user", content: q.question });
 

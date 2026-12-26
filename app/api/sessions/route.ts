@@ -31,6 +31,7 @@ export async function GET(req: Request) {
 }
 
 const body = z.object({
+  id: z.string().regex(ownerId).optional(),
   title: z.string().trim().min(1).max(120),
   query: z.object({
     concept: z.string().trim().min(1).max(200),
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
     b.data.title,
     b.data.query.concept,
     b.data.query,
+    b.data.id,
   ).catch((e) => {
     console.warn("create session", String(e));
     return null;

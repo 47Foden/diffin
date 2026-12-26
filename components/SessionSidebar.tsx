@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Plus, Trash2, PanelLeft, X } from "lucide-react";
-import { ownerHeaders, sessionHref } from "@/lib/owner";
+import {
+  ownerHeaders,
+  sessionHref,
+  localSessions,
+  forgetSession,
+} from "@/lib/owner";
 
 type Session = {
   id: string;
@@ -29,14 +34,20 @@ export default function SessionSidebar() {
     [open, toggle] = useState(false);
   const current = useSearchParams().get("session");
   const path = usePathname();
+  /** The server's list, with this browser's copy filling in what the server lost. */
   async function refresh() {
     const r = await fetch("/api/sessions", { headers: ownerHeaders() }).catch(
       () => null,
     );
-    if (!r?.ok) return;
-    const data = await r.json();
-    list(data.sessions || []);
-    warn(data.stored === "local");
+    const data = r?.ok ? await r.json().catch(() => null) : null;
+    const server: Session[] = data?.sessions || [];
+    const ids = new Set(server.map((x) => x.id));
+    list(
+      [...server, ...localSessions().filter((x) => !ids.has(x.id))].sort(
+        (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+      ),
+    );
+    warn(!data || data.stored === "local");
   }
   useEffect(() => {
     refresh();
@@ -52,7 +63,9 @@ export default function SessionSidebar() {
       method: "DELETE",
       headers: ownerHeaders(),
     });
-    if (!r.ok) return alert("삭제하지 못했어요.");
+    // A session only this browser still has is gone from the server already (404).
+    if (!r.ok && r.status !== 404) return alert("삭제하지 못했어요.");
+    forgetSession(id);
     list((s) => s.filter((x) => x.id !== id));
     if (id === current) location.href = "/";
   }
@@ -133,7 +146,7 @@ export default function SessionSidebar() {
         </nav>
         {local && (
           <p className="sub border-t px-4 py-3 text-[11px]">
-            DB가 연결되지 않아 서버 임시 저장소에 저장 중이에요.
+            서버에 DATABASE_URL이 없어 이 브라우저에만 기록이 남아요.
           </p>
         )}
       </aside>

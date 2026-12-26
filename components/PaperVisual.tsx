@@ -56,46 +56,59 @@ export function usePaperVisual(
 const fmt = (n: number) =>
   Math.abs(n) >= 1000 ? n.toLocaleString() : String(n);
 
+/**
+ * Input, the blocks in order, output. The blocks wrap in a grid of readable cards (numbered
+ * in processing order) instead of one row of narrow columns.
+ */
 function Architecture({ a }: { a: NonNullable<Visual["architecture"]> }) {
-  const box = "rounded-panel border px-3 py-2 text-sm";
+  const end = "rounded-panel border bg-canvas px-3 py-2 text-sm";
+  const down = (
+    <ArrowRight size={16} className="mx-auto my-1 rotate-90 text-muted" />
+  );
   return (
     <section>
       <h4 className="sub mb-2 text-xs font-semibold">모델 구조</h4>
-      <div className="flex flex-col items-stretch gap-1.5 md:flex-row md:items-center">
-        {a.input && (
-          <div className={box + " bg-canvas md:max-w-[9rem]"}>
-            <span className="sub block text-[11px]">입력</span>
-            {a.input}
-          </div>
-        )}
+      {a.input && (
+        <div className={end}>
+          <span className="sub mr-2 text-[11px] font-semibold">입력</span>
+          {a.input}
+        </div>
+      )}
+      {a.input && down}
+      <ol
+        className={
+          "grid gap-2 " +
+          (a.blocks.length > 4
+            ? "sm:grid-cols-2 lg:grid-cols-3"
+            : a.blocks.length > 1
+              ? "sm:grid-cols-2"
+              : "")
+        }
+      >
         {a.blocks.map((b, i) => (
-          <div
+          <li
             key={i}
-            className="flex flex-col items-center gap-1.5 md:flex-1 md:flex-row"
+            className="flex gap-2.5 rounded-panel border border-accent/40 bg-accent/5 px-3 py-2.5"
           >
-            <ArrowRight
-              size={16}
-              className="shrink-0 rotate-90 text-muted md:rotate-0"
-            />
-            <div className={box + " w-full border-accent/40 bg-accent/5"}>
-              <strong className="block font-mono text-xs">{b.name}</strong>
-              <span className="text-xs">{b.role}</span>
-            </div>
-          </div>
+            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-bold text-paper">
+              {i + 1}
+            </span>
+            <span className="min-w-0 text-sm">
+              <strong className="block break-words font-mono text-xs">
+                {b.name}
+              </strong>
+              <span className="text-xs leading-snug">{b.role}</span>
+            </span>
+          </li>
         ))}
-        {a.output && (
-          <div className="flex flex-col items-center gap-1.5 md:flex-row">
-            <ArrowRight
-              size={16}
-              className="shrink-0 rotate-90 text-muted md:rotate-0"
-            />
-            <div className={box + " w-full bg-canvas md:max-w-[9rem]"}>
-              <span className="sub block text-[11px]">출력</span>
-              {a.output}
-            </div>
-          </div>
-        )}
-      </div>
+      </ol>
+      {a.output && down}
+      {a.output && (
+        <div className={end}>
+          <span className="sub mr-2 text-[11px] font-semibold">출력</span>
+          {a.output}
+        </div>
+      )}
     </section>
   );
 }

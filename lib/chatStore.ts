@@ -30,7 +30,9 @@ async function db() {
 }
 
 /* Local files: one JSON per owner. */
-type Local = { sessions: (Session & { messages: Message[] })[] };
+type Local = {
+  sessions: (Session & { messages: Message[]; card?: unknown })[];
+};
 const dir = () =>
   process.env.DIFFIN_CHATS ||
   (process.env.VERCEL ? "/tmp/diffin-chats" : "data/chats");
@@ -74,7 +76,7 @@ export async function listSessions(owner: string): Promise<Session[]> {
   }
   const data = await readLocal(owner);
   return data.sessions
-    .map(({ messages: _m, ...s }) => s)
+    .map(({ messages: _m, card: _c, ...s }) => s)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
@@ -112,17 +114,21 @@ export async function createSession(
   title: string,
   concept?: string,
   query?: SessionQuery,
+  /** The page makes the ID itself, so it can start the search at once. */
+  given?: string,
 ): Promise<string> {
-  const id = randomUUID();
+  const id = given && ownerId.test(given) ? given : randomUUID();
   if (usesDatabase()) {
     const q = await db();
     await q`
       insert into diffin_sessions (id, owner, title, concept, query)
       values (${id}, ${owner}, ${title}, ${concept || null},
-        ${query ? q.json(query as postgresJson) : null})`;
+        ${query ? q.json(query as postgresJson) : null})
+      on conflict (id) do nothing`;
     return id;
   }
   const data = await readLocal(owner);
+  if (data.sessions.some((x) => x.id === id)) return id;
   data.sessions.push({
     id,
     title,
@@ -173,4 +179,62 @@ export async function deleteSession(owner: string, id: string) {
   }
   await writeLocal(owner, data);
   return data.sessions.length < before;
+}
+
+/** Makes the session under this ID if the store lost it (local files on a new instance). */
+export async function ensureSession(
+  owner: string,
+  id: string,
+  title: string,
+  concept?: string,
+  query?: SessionQuery,
+) {
+  if (await getSession(owner, id)) return;
+  if (usesDatabase()) {
+    const q = await db();
+    await q`
+      insert into diffin_sessions (id, owner, title, concept, query)
+      values (${id}, ${owner}, ${title}, ${concept || null},
+        ${query ? q.json(query as postgresJson) : null})
+      on conflict (id) do nothing`;
+    return;
+  }
+  const data = await readLocal(owner);
+  data.sessions.push({
+    id,
+    title,
+    ...(concept ? { concept } : {}),
+    ...(query ? { query } : {}),
+    updatedAt: new Date().toISOString(),
+    messages: [],
+  });
+  await writeLocal(owner, data);
+}
+
+/** The finished card of a session, kept so reopening it shows it without a new search. */
+export async function saveCard(owner: string, id: string, card: unknown) {
+  if (usesDatabase()) {
+    const q = await db();
+    await q`
+      update diffin_sessions set card = ${q.json(card as postgresJson)}
+      where id = ${id} and owner = ${owner}`;
+    return;
+  }
+  const data = await readLocal(owner);
+  const s = data.sessions.find((x) => x.id === id);
+  if (!s) return;
+  s.card = card;
+  await writeLocal(owner, data);
+}
+
+export async function getCard(owner: string, id: string): Promise<unknown> {
+  if (usesDatabase()) {
+    const q = await db();
+    const [row] = await q<{ card: unknown }[]>`
+      select card from diffin_sessions where id = ${id} and owner = ${owner}`;
+    return row?.card ?? null;
+  }
+  return (
+    (await readLocal(owner)).sessions.find((x) => x.id === id)?.card ?? null
+  );
 }

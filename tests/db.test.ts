@@ -27,6 +27,10 @@ test("sessions and messages in PostgreSQL", { skip: !url }, async () => {
     (await store.getMessages(owner, id))!.map((m) => m.content),
     ["질문", "답"],
   );
+  await store.saveCard(owner, id, { concept: "Transformer" });
+  assert.deepEqual(await store.getCard(owner, id), { concept: "Transformer" });
+  await store.ensureSession(owner, id, "again");
+  assert.equal((await store.listSessions(owner)).length, 1);
   const other = "bbbbbbbb-2222-4333-8444-555555555555";
   assert.equal(await store.getMessages(other, id), null);
   assert.equal(await store.deleteSession(other, id), false);

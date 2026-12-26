@@ -264,3 +264,47 @@ test("chat answers any question, streams it and keeps sessions per browser", asy
   assert.equal(await deleteSession(owner, id), true);
   assert.equal((await listSessions(owner)).length, 0);
 });
+
+test("sessions: a lost session is made again from the page's copy; a card is kept", async (t) => {
+  process.env.DIFFIN_CHATS = await mkdtemp(tmpdir() + "/chats-");
+  delete process.env.DATABASE_URL;
+  process.env.LLM_API_KEY = "test";
+  const sent: { content: string }[][] = [];
+  t.mock.method(globalThis, "fetch", async (_u: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)).messages);
+    return new Response(
+      'data: {"choices":[{"delta":{"content":"네"}}]}\n\ndata: [DONE]\n\n',
+    );
+  });
+  const owner = "11111111-2222-4333-8444-666666666666";
+  const id = "22222222-2222-4333-8444-666666666666";
+  const r = await chat(
+    new Request("http://localhost/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        owner,
+        sessionId: id,
+        question: "다시",
+        title: "Transformer · 비전",
+        history: [
+          { role: "user", content: "처음" },
+          { role: "assistant", content: "답" },
+        ],
+      }),
+    }),
+  );
+  assert.equal(await r.text(), "네");
+  assert.deepEqual(
+    sent[0].slice(1).map((m) => m.content),
+    ["처음", "답", "다시"],
+  );
+  const store = await import("@/lib/chatStore");
+  assert.equal(
+    (await store.getSession(owner, id))?.title,
+    "Transformer · 비전",
+  );
+  await store.saveCard(owner, id, { concept: "Transformer" });
+  assert.deepEqual(await store.getCard(owner, id), { concept: "Transformer" });
+  // The list stays light: cards are not in it.
+  assert.ok(!("card" in (await store.listSessions(owner))[0]));
+});

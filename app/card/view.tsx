@@ -6,7 +6,13 @@ import type { Card, Discovery } from "@/types";
 import type { Input } from "@/lib/cards";
 import ChangeCard from "@/components/ChangeCard";
 import Link from "next/link";
-import { ownerHeaders, sessionsChanged } from "@/lib/owner";
+import {
+  ownerHeaders,
+  sessionsChanged,
+  rememberSession,
+  rememberCard,
+  localCard,
+} from "@/lib/owner";
 
 /** A session title like a chat app's: the concept and the direction or line chosen. */
 function titleOf(q: Input) {
@@ -14,43 +20,54 @@ function titleOf(q: Input) {
   return (q.concept + (c && c !== q.concept ? " · " + c : "")).slice(0, 120);
 }
 /**
- * The session this search belongs to: the one in the URL, or a new one made now (every
- * 탐색하기 is a session in the left list). The URL gets its ID without reloading the card.
+ * The session this search belongs to: the one in the URL (reopened from the left list), or a
+ * new one made now; every 탐색하기 is a session. The page makes the ID itself so the search can
+ * start at once; the URL gets it without reloading the card.
  */
 function useSession(query: Input, given?: string) {
   const [id, put] = useState(given);
   useEffect(() => {
     if (given) return;
-    let live = true;
+    const made = crypto.randomUUID();
+    const title = titleOf(query);
+    const q = {
+      concept: query.concept,
+      ...(query.learnedContext ? { context: query.learnedContext } : {}),
+      ...(query.lectureId ? { lectureId: query.lectureId } : {}),
+      ...(query.demo ? { demo: true } : {}),
+    };
+    put(made);
+    rememberSession({
+      id: made,
+      title,
+      concept: query.concept,
+      query: q,
+      updatedAt: new Date().toISOString(),
+    });
+    const url = new URL(location.href);
+    url.searchParams.set("session", made);
+    history.replaceState(history.state, "", url);
+    sessionsChanged();
     fetch("/api/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...ownerHeaders() },
-      body: JSON.stringify({
-        title: titleOf(query),
-        query: {
-          concept: query.concept,
-          ...(query.learnedContext ? { context: query.learnedContext } : {}),
-          ...(query.lectureId ? { lectureId: query.lectureId } : {}),
-          ...(query.demo ? { demo: true } : {}),
-        },
-      }),
+      body: JSON.stringify({ id: made, title, query: q }),
     })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!live || !d?.id) return;
-        put(d.id);
-        const url = new URL(location.href);
-        url.searchParams.set("session", d.id);
-        history.replaceState(history.state, "", url);
-        sessionsChanged();
-      })
+      .then(() => sessionsChanged())
       .catch(() => {});
-    return () => {
-      live = false;
-    };
   }, [given, query]);
   return id;
 }
+/** A session's finished card: from the server, else this browser's copy. */
+async function savedCard(id: string): Promise<Card | null> {
+  const r = await fetch("/api/sessions/" + id, {
+    headers: ownerHeaders(),
+    cache: "no-store",
+  }).catch(() => null);
+  const d = r?.ok ? await r.json().catch(() => null) : null;
+  return (d?.card as Card) || localCard<Card>(id);
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const steps = [
   "원조 논문 찾는 중",
   "후속 연구 모으는 중",
@@ -176,19 +193,33 @@ function CardBody({ query, session }: { query: Input; session?: string }) {
     [error, fail] = useState(""),
     [stage, step] = useState(0),
     [retry, again] = useState(0);
+  const [waiting, hold] = useState(false);
   useEffect(() => {
+    if (!sessionId) return;
     const a = new AbortController();
+    const finish = (c: Card) => {
+      rememberCard(sessionId, c);
+      set(c);
+    };
     async function load() {
       fail("");
       show(undefined);
       step(0);
+      hold(false);
+      // A reopened session shows the card it already has, without a new search.
+      if (session && !retry) {
+        const saved = await savedCard(sessionId!);
+        if (a.signal.aborted) return;
+        if (saved) return set(saved);
+      }
       const r = await fetch("/api/card", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
+          ...ownerHeaders(),
         },
-        body: JSON.stringify(query),
+        body: JSON.stringify({ ...query, session: sessionId }),
         signal: a.signal,
       });
       if (!r.ok) {
@@ -197,7 +228,7 @@ function CardBody({ query, session }: { query: Input; session?: string }) {
         return fail(message(r.status, body?.reason));
       }
       if (r.headers.get("content-type")?.includes("application/json"))
-        return set(await r.json());
+        return finish(await r.json());
       const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
       for (;;) {
@@ -207,6 +238,8 @@ function CardBody({ query, session }: { query: Input; session?: string }) {
         const chunks = buffer.split("\n\n");
         buffer = chunks.pop()!;
         for (const chunk of chunks) {
+          // ": ping" lines only keep the connection open.
+          if (!chunk.startsWith("data: ")) continue;
           const event = JSON.parse(chunk.slice(6));
           if (event.previous) {
             set({ ...event.previous, refreshing: true });
@@ -214,19 +247,37 @@ function CardBody({ query, session }: { query: Input; session?: string }) {
           }
           if (event.stage !== undefined) step(event.stage);
           else {
-            if (event.status === 200) return set(event.data);
+            if (event.status === 200) return finish(event.data);
             show(event.data?.discovery);
             return fail(message(event.status, event.data?.reason));
           }
         }
       }
     }
+    /**
+     * The stream can drop on a long search (proxies, a phone going to sleep) while the
+     * server keeps working and stores the card in the session: wait for it there.
+     */
+    async function recover() {
+      hold(true);
+      for (let i = 0; i < 48 && !a.signal.aborted; i++) {
+        await sleep(5000);
+        const saved = await savedCard(sessionId!);
+        if (saved && !a.signal.aborted) {
+          hold(false);
+          return finish(saved);
+        }
+      }
+      if (!a.signal.aborted) {
+        hold(false);
+        fail("카드를 받지 못했어요. 다시 시도해 주세요.");
+      }
+    }
     load().catch(() => {
-      if (!a.signal.aborted)
-        fail("서버 연결이 끊어졌습니다. 다시 시도해 주세요.");
+      if (!a.signal.aborted) recover();
     });
     return () => a.abort();
-  }, [query, retry]);
+  }, [query, retry, sessionId, session]);
   if (error)
     return (
       <>
@@ -261,6 +312,11 @@ function CardBody({ query, session }: { query: Input; session?: string }) {
             </li>
           ))}
         </ol>
+        <p className="sub -mt-3 mb-4 text-xs">
+          {waiting
+            ? "연결이 잠시 끊겼지만 서버에서 계속 만드는 중이에요. 완성되면 바로 보여 드릴게요."
+            : "처음 찾는 개념은 1~3분쯤 걸려요. 다 만들어지면 왼쪽 탐색 기록에 저장돼요."}
+        </p>
         {[1, 2, 3].map((x) => (
           <div
             key={x}

@@ -2,6 +2,7 @@ import {
   ownerId,
   getSession,
   getMessages,
+  getCard,
   deleteSession,
 } from "@/lib/chatStore";
 
@@ -10,7 +11,7 @@ function ids(req: Request, id: string) {
   return ownerId.test(owner) && ownerId.test(id) ? owner : null;
 }
 
-/** One session and its chat messages. */
+/** One session, its chat messages and its finished card (when it has one). */
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -18,14 +19,15 @@ export async function GET(
   const { id } = await params;
   const owner = ids(req, id);
   if (!owner) return Response.json({ error: "id" }, { status: 400 });
-  const [session, messages] = await Promise.all([
+  const [session, messages, card] = await Promise.all([
     getSession(owner, id).catch(() => null),
     getMessages(owner, id).catch(() => null),
+    getCard(owner, id).catch(() => null),
   ]);
   if (!session || !messages)
     return Response.json({ error: "없는 세션" }, { status: 404 });
   return Response.json(
-    { session, messages },
+    { session, messages, card },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

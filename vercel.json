@@ -2,6 +2,6 @@
   "framework": "nextjs",
   "outputDirectory": "dist",
   "functions": {
-    "app/api/**/route.ts": { "maxDuration": 120 }
+    "app/api/**/route.ts": { "maxDuration": 300 }
   }
 }
