@@ -6,6 +6,51 @@ import type { Card, Discovery } from "@/types";
 import type { Input } from "@/lib/cards";
 import ChangeCard from "@/components/ChangeCard";
 import Link from "next/link";
+import { ownerHeaders, sessionsChanged } from "@/lib/owner";
+
+/** A session title like a chat app's: the concept and the direction or line chosen. */
+function titleOf(q: Input) {
+  const c = q.learnedContext?.split(" · 원조 논문:")[0].trim();
+  return (q.concept + (c && c !== q.concept ? " · " + c : "")).slice(0, 120);
+}
+/**
+ * The session this search belongs to: the one in the URL, or a new one made now (every
+ * 탐색하기 is a session in the left list). The URL gets its ID without reloading the card.
+ */
+function useSession(query: Input, given?: string) {
+  const [id, put] = useState(given);
+  useEffect(() => {
+    if (given) return;
+    let live = true;
+    fetch("/api/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...ownerHeaders() },
+      body: JSON.stringify({
+        title: titleOf(query),
+        query: {
+          concept: query.concept,
+          ...(query.learnedContext ? { context: query.learnedContext } : {}),
+          ...(query.lectureId ? { lectureId: query.lectureId } : {}),
+          ...(query.demo ? { demo: true } : {}),
+        },
+      }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!live || !d?.id) return;
+        put(d.id);
+        const url = new URL(location.href);
+        url.searchParams.set("session", d.id);
+        history.replaceState(history.state, "", url);
+        sessionsChanged();
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [given, query]);
+  return id;
+}
 const steps = [
   "원조 논문 찾는 중",
   "후속 연구 모으는 중",
@@ -79,7 +124,13 @@ function Branches({ query, branches }: { query: Input; branches: Branch[] }) {
     </section>
   );
 }
-export default function CardView({ query }: { query: Input }) {
+export default function CardView({
+  query,
+  session,
+}: {
+  query: Input;
+  session?: string;
+}) {
   // Ask which research line first, unless the context is already known.
   const needsBranch = !query.learnedContext && !query.lectureId && !query.demo;
   const [branches, setBranches] = useState<Branch[] | null>(
@@ -114,9 +165,10 @@ export default function CardView({ query }: { query: Input }) {
         <p className="sub my-6 text-sm">개념의 연구 갈래를 확인하는 중…</p>
       </section>
     );
-  return <CardBody query={body} />;
+  return <CardBody query={body} session={session} />;
 }
-function CardBody({ query }: { query: Input }) {
+function CardBody({ query, session }: { query: Input; session?: string }) {
+  const sessionId = useSession(query, session);
   const [partial, show] = useState<Discovery>();
   const [card, set] = useState<
       Card & { saved?: boolean; stale?: boolean; refreshing?: boolean }
@@ -242,10 +294,9 @@ function CardBody({ query }: { query: Input }) {
           원조를 확정할 수 없어 검색 결과에서 출발 논문 후보를 선택했습니다.
         </p>
       )}
-      <ChangeCard card={card}>
-        <Chat query={{ ...query, demo: !!card.saved }} />
-      </ChangeCard>
+      <ChangeCard card={card} />
       {card.discovery && <Related data={card.discovery} />}
+      <Chat query={{ ...query, demo: !!card.saved }} sessionId={sessionId} />
     </>
   );
 }

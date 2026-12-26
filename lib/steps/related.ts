@@ -28,13 +28,16 @@ const relatedSchema = z.object({
         id: z.string(),
         ko: z.string().catch(""),
         why: z.string().catch(""),
+        builds_on: z.string().catch(""),
+        advance: z.string().catch(""),
+        trend: z.string().catch(""),
       }),
     )
     .catch([]),
 });
 
 /** How many related papers the card shows. */
-export const RELATED_MAX = 4;
+export const RELATED_MAX = 6;
 
 type Step = { paperId: string; year: number; role: string; title: string };
 /**
@@ -106,40 +109,59 @@ export async function describeRelated(
   const head = papers.slice(0, 6).filter((p) => p.abstract);
   if (!head.length || !process.env.LLM_API_KEY) return papers;
   const key =
-    "related-ko-v3-" +
+    "related-ko-v4-" +
     hash(
       head.map((p) => p.id).join(",") +
         "|" +
         timeline.map((t) => t.paperId).join(","),
     );
-  let lines = await get<Record<string, { ko: string; why: string }>>(key, 30);
+  type Line = {
+    ko: string;
+    why: string;
+    buildsOn: string;
+    advance: string;
+    trend: string;
+  };
+  let lines = await get<Record<string, Line>>(key, 30);
   if (!lines) {
     const out = await callJSON(
-      "각 논문의 초록만 근거로 쓴다. ko: 이 논문이 무엇을 했는지 한국어 한 문장(35자 이내). " +
-        "why: timeline(학생이 보는 발전 흐름)과 함께 읽으면 좋은 이유 한국어 한 문장(40자 이내, 예: 'Swin의 창 기반 attention을 검출로 넓힌 연구라 비교하기 좋음'). 근거가 없으면 빈 문자열. 비유 금지. {items:[{id,ko,why}]}",
+      "각 논문의 초록만 근거로, 학생이 보는 발전 흐름(timeline)과 이 논문의 관계를 구체적으로 쓴다. 모두 한국어, 고유명사는 원문 표기, 비유 금지, 근거가 없으면 빈 문자열. " +
+        "ko: 이 논문이 무엇을 했는지 한 문장(40자 이내). " +
+        "builds_on: 이 논문이 이어받은 논문과 그 요소(timeline 논문이면 그 제목·연도를 써라, 예: 'Swin Transformer(2021)의 창 기반 attention'). " +
+        "advance: 그것을 어떻게 발전시켰고 무엇이 나아졌는지 한 문장(50자 이내). " +
+        "trend: 이 논문이 나온 연구 동향 한 문장(40자 이내, 예: '비전 Transformer를 검출·분할로 넓히는 흐름'). " +
+        "why: 타임라인과 함께 읽으면 좋은 이유 한 문장(40자 이내). {items:[{id,ko,builds_on,advance,trend,why}]}",
       JSON.stringify({
-        timeline: timeline.map(({ year, title }) => ({ year, title })),
+        timeline: timeline.map(({ year, title, role }) => ({
+          year,
+          title,
+          role,
+        })),
         papers: head.map(({ title, year, abstract, reasons }, i) => ({
           id: "P" + (i + 1),
           title,
           year,
           signals: reasons || [],
-          abstract: abstract.slice(0, 1200),
+          abstract: abstract.slice(0, 1500),
         })),
       }),
       relatedSchema,
     );
     if (!out) return papers;
+    const clip = (x: string, n: number) => x.trim().slice(0, n);
     lines = Object.fromEntries(
       head.flatMap((p, i) => {
         const r = out.items.find((x) => x.id === "P" + (i + 1));
-        return r && (r.ko.trim() || r.why.trim())
+        return r && (r.ko.trim() || r.advance.trim())
           ? [
               [
                 p.id,
                 {
-                  ko: r.ko.trim().slice(0, 60),
-                  why: r.why.trim().slice(0, 70),
+                  ko: clip(r.ko, 80),
+                  why: clip(r.why, 80),
+                  buildsOn: clip(r.builds_on, 90),
+                  advance: clip(r.advance, 100),
+                  trend: clip(r.trend, 80),
                 },
               ],
             ]
@@ -155,6 +177,9 @@ export async function describeRelated(
           ...p,
           ...(l.ko ? { ko: l.ko } : {}),
           ...(l.why ? { whyRead: l.why } : {}),
+          ...(l.buildsOn ? { buildsOn: l.buildsOn } : {}),
+          ...(l.advance ? { advance: l.advance } : {}),
+          ...(l.trend ? { trend: l.trend } : {}),
         }
       : p;
   });

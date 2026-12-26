@@ -1,13 +1,16 @@
--- Chat sessions and messages for "이 카드에 대해 질문하기". Run once in the Supabase SQL editor.
+-- Exploration sessions (one per 탐색하기, listed on the left like a chat app) and the chat
+-- messages asked in them. Run once in the Supabase SQL editor (safe to run again).
 -- Only the server (service role) reads and writes; a browser is identified by a random owner ID.
 create table if not exists public.diffin_chat_sessions (
   id uuid primary key default gen_random_uuid(),
   owner text not null,
   title text not null,
   concept text,
+  query jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.diffin_chat_sessions add column if not exists query jsonb;
 create index if not exists diffin_chat_sessions_owner on public.diffin_chat_sessions (owner, updated_at desc);
 create table if not exists public.diffin_chat_messages (
   id bigint generated always as identity primary key,

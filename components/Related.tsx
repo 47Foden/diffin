@@ -70,6 +70,24 @@ function Result({
       </p>
       <strong className="mt-1 block font-mono text-sm">{paper.title}</strong>
       {paper.ko && <p className="mt-1 text-sm">{paper.ko}</p>}
+      {(paper.buildsOn || paper.advance || paper.trend) && (
+        <dl className="mt-2 grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-1 text-sm">
+          {(
+            [
+              ["이어받은 연구", paper.buildsOn],
+              ["발전 사항", paper.advance],
+              ["연구 동향", paper.trend],
+            ] as const
+          )
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="sub text-xs font-semibold leading-5">{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+        </dl>
+      )}
       {(paper.whyRead || !!paper.reasons?.length) && (
         <button
           type="button"
@@ -139,7 +157,7 @@ function Result({
 const intro: Record<string, string> = {
   arxiv: "Semantic Scholar에 연결하지 못해 arXiv에서 찾은 결과예요.",
   open: "Semantic Scholar에 연결하지 못해 arXiv에서 찾은 결과예요.",
-  s2: "타임라인에는 넣지 않았지만 흐름을 이해하는 데 도움이 되는 연구예요.",
+  s2: "타임라인은 원조부터 최근까지 흐름을 대표하는 논문만 골랐어요. 아래는 같은 흐름에서 갈라져 나온 연구로, 어떤 논문을 이어받아 무엇을 발전시켰는지와 어떤 연구 동향에서 나왔는지 함께 보여 줘요.",
 };
 export default function Related({
   data,
@@ -151,7 +169,7 @@ export default function Related({
   const [why, explain] = useState<Reason | null>(null);
   if (!partial && !data.related.length) return null;
   // A short list: the card picks at most four, each with its reasons.
-  const rows = data.related.slice(0, partial ? 6 : 4);
+  const rows = data.related.slice(0, 6);
   return (
     <section className="panel mt-6">
       <h2 className="mb-2 text-lg font-bold">

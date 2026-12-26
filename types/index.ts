@@ -57,6 +57,8 @@ export type TimelineNode = {
   relaxed?: boolean;
   /** SPECTER2 similarity to the origin, when S2 has embeddings. */
   similarity?: number;
+  /** arXiv ID, to read the paper's full text. */
+  arxivId?: string;
   /** Checked citation links: cites the origin, and the closest earlier timeline paper it cites. */
   cites?: { origin: boolean; previous?: string };
   /** JEV (TypeSafe decision model) verdict for this step, when TYPESAFE_API_KEY is set. */
@@ -141,6 +143,11 @@ export type RelatedPaper = Paper & {
   reasons?: string[];
   /** One Korean sentence on why to read it with the timeline (LLM, from the abstract). */
   whyRead?: string;
+  /** What it builds on (a timeline paper and the part it takes), how it advanced it, and
+   *  the research trend it came out of (LLM, from the abstract). */
+  buildsOn?: string;
+  advance?: string;
+  trend?: string;
   /** JEV verdict and scope for the paper, when it was judged as a candidate. */
   jev?: Verdict;
   scope?: Scope;
@@ -170,6 +177,10 @@ export type PaperDigest = {
   auto?: boolean;
   tldrEn?: string;
   oneLineKo?: string;
+  /** The paper's key concept or working principle, one sentence. */
+  principle?: string;
+  /** Main changes and advances over the step before it. */
+  advances?: string[];
   /** Research flow: background → method steps → conclusion. */
   flow?: { background: string; steps: string[]; conclusion: string };
   beforeAfter?: { before: string; after: string; changedPart: string };

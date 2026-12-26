@@ -108,6 +108,8 @@ const keyNumber = z.object({
 const digestSchema = z.object({
   tldrEn: str,
   oneLineKo: str,
+  principle: str,
+  advances: strs,
   flow: z
     .object({ background: str, steps: strs, conclusion: str })
     .nullable()
@@ -203,11 +205,14 @@ async function digest(
   origin: TimelineNode,
   own: Evidence[],
   reviewed: boolean,
+  prev?: TimelineNode,
 ): Promise<PaperDigest | null> {
   if (!own.length) return null;
   const out = await callJSON(
     "AI 학부생을 위해 논문 한 편을 정리한다. 제공된 evidences만 근거로 쓰고 지어내지 마라. 한국어로 쓰고 영어 고유명사(방법·모델·데이터셋 이름)는 그대로 둔다. 비유 금지, 문장은 짧게. " +
       "tldrEn: 논문 핵심을 영어 한 문장(25단어 이내). oneLineKo: 원조 논문 대비 바뀐 점 한 문장(40자 이내, 원조 논문이면 이 논문이 제안한 것). " +
+      "principle: 이 논문의 핵심 개념·작동 원리 한 문장(50자 이내, 예: '이미지를 16×16 패치로 잘라 토큰처럼 self-attention에 넣는다'). " +
+      "advances: 앞 단계 논문(previous, 없으면 origin) 대비 주요 변경·발전 사항 1~3개(각 35자 이내, 무엇을 바꿔 무엇이 나아졌는지). " +
       "flow: {background: 연구 배경·풀려는 문제 1~2문장, steps: 방법·실험 과정 2~4단계(각 40자 이내의 완결된 한국어 문장), conclusion: 결과·결론 1~2문장} — 모두 한국어로 쓰고 영어 원문 문장을 옮겨 적지 마라. " +
       "beforeAfter: {before: 기존 방식, after: 이 논문 방식, changedPart: 바뀐 핵심 요소 2~4단어} 각 30자 이내. " +
       "keyNumbers: 최대 3개 {metric, baseline(number|null), value(number), unit, higherIsBetter, evidenceId} — evidences 원문에 적힌 숫자만, 없으면 []. " +
@@ -218,6 +223,9 @@ async function digest(
       role: n.role,
       paper: { title: n.title, year: n.year },
       origin: { title: origin.title, year: origin.year },
+      ...(prev && prev.paperId !== n.paperId
+        ? { previous: { title: prev.title, year: prev.year } }
+        : {}),
       changedFromOrigin: n.changed,
       evidences: own.map(({ id, type, text }) => ({
         id,
@@ -244,6 +252,10 @@ async function digest(
       : own.slice(0, 1).map((e) => e.id),
     tldrEn: words(out.tldrEn, 35),
     oneLineKo: cut(out.oneLineKo, 80),
+    ...(out.principle ? { principle: cut(out.principle, 120) } : {}),
+    ...(out.advances.length
+      ? { advances: out.advances.slice(0, 3).map((a) => cut(a, 90)) }
+      : {}),
     ...(out.flow?.background && out.flow.conclusion
       ? {
           flow: {
@@ -324,13 +336,14 @@ export async function writeCard(
       }),
       headSchema,
     ),
-    ...timeline.map((n) =>
+    ...timeline.map((n, i) =>
       digest(
         concept,
         n,
         origin,
         ownOf(n.paperId),
         evidences.some((e) => e.type === "review" && e.paperId === n.paperId),
+        timeline[i - 1],
       ).then((d) => d || autoDigest(n, ownOf(n.paperId))),
     ),
   ]);

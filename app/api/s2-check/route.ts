@@ -1,3 +1,4 @@
+import { llmConfig, completion, LLMError, llmReason } from "@/lib/llm";
 /**
  * Checks the Semantic Scholar key and the LLM key with one request each, without exposing
  * them. Open /api/s2-check after a deploy: ok:true means both work.
@@ -46,31 +47,25 @@ export async function GET(req: Request) {
   }
 }
 
-/** Lists models with the LLM key: 401 means a wrong key, 429 a used-up quota. */
+/** Sends one tiny request with the configured key, base URL and model. */
 async function checkLLM() {
-  const key = process.env.LLM_API_KEY?.trim() || "";
+  const { key, base, model } = llmConfig();
   if (!key) return { hasKey: false, ok: false, hint: "LLM_API_KEY가 없어요." };
   try {
-    const res = await fetch("https://api.openai.com/v1/models", {
-      headers: { Authorization: "Bearer " + key },
-      signal: AbortSignal.timeout(10000),
-      cache: "no-store",
-    });
+    await completion(
+      { messages: [{ role: "user", content: "Reply with: ok" }] },
+      20000,
+    );
+    return { hasKey: true, ok: true, base, model, hint: "정상" };
+  } catch (e) {
     return {
       hasKey: true,
-      ok: res.ok,
-      status: res.status,
-      model: process.env.LLM_MODEL || "gpt-4.1-mini",
-      hint: res.ok
-        ? "정상"
-        : res.status === 401
-          ? "LLM 키가 거부됐어요. 키 값을 확인하세요."
-          : res.status === 429
-            ? "LLM 사용 한도나 크레딧이 소진됐을 수 있어요."
-            : "LLM 응답 오류",
+      ok: false,
+      base,
+      model,
+      ...(e instanceof LLMError ? { status: e.status } : {}),
+      hint: llmReason(e),
     };
-  } catch (e) {
-    return { hasKey: true, ok: false, hint: String(e) };
   }
 }
 

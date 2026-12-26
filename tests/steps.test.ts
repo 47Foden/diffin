@@ -239,10 +239,14 @@ test("chat answers any question, streams it and keeps sessions per browser", asy
         body: JSON.stringify({ owner, card: q, ...body }),
       }),
     );
-  const r = await ask({ question: "weather?" });
+  const { listSessions, getMessages, deleteSession, createSession } =
+    await import("@/lib/chatStore");
+  // Each search makes a session (the card page does it); the chat belongs to it.
+  const id = await createSession(owner, "A · 비전", "A", { concept: "A" });
+  assert.equal((await ask({ question: "x" })).status, 400);
+  const r = await ask({ question: "weather?", sessionId: id });
   // Not limited to the card: the model's answer comes through as it streams.
   assert.equal(await r.text(), "오늘은 맑아요");
-  const id = r.headers.get("X-Session-Id")!;
   assert.match(sent[0][0].content, /headline/);
   await (await ask({ question: "again", sessionId: id })).text();
   // The second question carries the stored history of the session.
@@ -250,9 +254,7 @@ test("chat answers any question, streams it and keeps sessions per browser", asy
     sent[1].slice(1).map((m) => m.content),
     ["weather?", "오늘은 맑아요", "again"],
   );
-  const { listSessions, getMessages, deleteSession } =
-    await import("@/lib/chatStore");
-  assert.equal((await listSessions(owner)).length, 1);
+  assert.equal((await listSessions(owner))[0].query?.concept, "A");
   assert.equal((await getMessages(owner, id))!.length, 4);
   // Another browser cannot read or delete it.
   assert.equal(

@@ -70,3 +70,40 @@ test("paper visual: read from the arXiv body; numbers not in the text are droppe
   assert.equal(v?.architecture?.blocks[0].name, "Multi-Head Attention");
   assert.equal(v?.setup?.datasets[0].name, "WMT14 EN-DE");
 });
+
+test("LLM: a model that refuses temperature is asked again without it; a bad key says so", async (t) => {
+  process.env.LLM_API_KEY = "test";
+  const { callJSON, callJSONOrThrow, llmReason } = await import("@/lib/llm");
+  const { z } = await import("zod");
+  const bodies: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, "fetch", async (_u: string, init: RequestInit) => {
+    const b = JSON.parse(String(init.body));
+    bodies.push(b);
+    if ("temperature" in b)
+      return Response.json(
+        {
+          error: {
+            message: "Unsupported value: 'temperature' does not support 0",
+          },
+        },
+        { status: 400 },
+      );
+    return Response.json({
+      choices: [{ message: { content: '{"ok":true}' } }],
+    });
+  });
+  assert.deepEqual(await callJSON("s", "u", z.object({ ok: z.boolean() })), {
+    ok: true,
+  });
+  assert.equal(bodies.length, 2);
+  t.mock.restoreAll();
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      { error: { message: "Incorrect API key provided" } },
+      { status: 401 },
+    ),
+  );
+  await assert.rejects(callJSONOrThrow("s", "u", z.object({})), (e) =>
+    /LLM 키가 거부/.test(llmReason(e)),
+  );
+});

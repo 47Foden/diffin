@@ -7,10 +7,13 @@ import path from "node:path";
  * SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set; otherwise in local JSON files
  * (on Vercel that is /tmp, which does not survive a new instance).
  */
+/** The card query a session reopens (concept, direction, lecture). */
+export type SessionQuery = Record<string, string | boolean | undefined>;
 export type Session = {
   id: string;
   title: string;
   concept?: string;
+  query?: SessionQuery;
   updatedAt: string;
 };
 export type Message = { role: "user" | "assistant"; content: string };
@@ -74,11 +77,12 @@ export async function listSessions(owner: string): Promise<Session[]> {
         id: string;
         title: string;
         concept: string | null;
+        query: SessionQuery | null;
         updated_at: string;
       }[]
     >("diffin_chat_sessions", {
       owner: "eq." + owner,
-      select: "id,title,concept,updated_at",
+      select: "id,title,concept,query,updated_at",
       order: "updated_at.desc",
       limit: "100",
     });
@@ -86,6 +90,7 @@ export async function listSessions(owner: string): Promise<Session[]> {
       id: r.id,
       title: r.title,
       ...(r.concept ? { concept: r.concept } : {}),
+      ...(r.query ? { query: r.query } : {}),
       updatedAt: r.updated_at,
     }));
   }
@@ -116,16 +121,32 @@ export async function getMessages(
   return s ? s.messages : null;
 }
 
+export async function getSession(
+  owner: string,
+  id: string,
+): Promise<Session | null> {
+  return (await listSessions(owner)).find((s) => s.id === id) || null;
+}
+
 export async function createSession(
   owner: string,
   title: string,
   concept?: string,
+  query?: SessionQuery,
 ): Promise<string> {
   if (usesDatabase()) {
     const [row] = await rest<{ id: string }[]>(
       "diffin_chat_sessions",
       { select: "id" },
-      { method: "POST", body: { owner, title, concept: concept || null } },
+      {
+        method: "POST",
+        body: {
+          owner,
+          title,
+          concept: concept || null,
+          query: query || null,
+        },
+      },
     );
     return row.id;
   }
@@ -135,6 +156,7 @@ export async function createSession(
     id,
     title,
     ...(concept ? { concept } : {}),
+    ...(query ? { query } : {}),
     updatedAt: new Date().toISOString(),
     messages: [],
   });

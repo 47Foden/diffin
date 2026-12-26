@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { callJSON } from "../llm";
+import { callJSONOrThrow } from "../llm";
+import { sameTitle } from "../titles";
 import { get, set } from "../cache";
 import { paperBody } from "../paperParser";
 import { papersById } from "../semanticScholar";
 import { numberInText } from "./card";
-import { arxivId } from "../arxiv";
+import { arxivId, searchArxiv } from "../arxiv";
 import type { Paper, PaperVisual } from "@/types";
 
 /**
@@ -101,25 +102,48 @@ function checked<T extends { value: number }>(rows: T[], text: string) {
   );
 }
 
-export async function paperVisual(id: string): Promise<PaperVisual | null> {
-  const key = "visual-v1-" + id;
+/** What the card already knows about the paper, so the drawing does not depend on S2. */
+export type PaperHint = { title?: string; abstract?: string; arxivId?: string };
+
+/** The paper's arXiv ID: given, from S2, or found on arXiv by its exact title. */
+async function findArxiv(id: string, hint: PaperHint, paper?: Paper) {
+  if (arxivId.test(id)) return id;
+  if (hint.arxivId && arxivId.test(hint.arxivId)) return hint.arxivId;
+  if (paper?.arxivId) return paper.arxivId;
+  const title = hint.title || paper?.title;
+  if (!title) return undefined;
+  const hits = await searchArxiv(title, 3, "title").catch(() => []);
+  return hits.find((h) => sameTitle(h.title, title))?.id;
+}
+
+/**
+ * Reads the paper and asks the model for its drawing. Throws the model's failure reason
+ * (wrong key, model, quota) so the page can show it; null when there is nothing to read.
+ */
+export async function paperVisual(
+  id: string,
+  hint: PaperHint = {},
+): Promise<PaperVisual | null> {
+  const key = "visual-v2-" + id;
   const hit = await get<PaperVisual>(key, 90);
   if (hit) return hit;
-  const paper: Paper | undefined = arxivId.test(id)
-    ? undefined
-    : (await papersById([id]).catch(() => []))[0];
-  const arxiv = arxivId.test(id) ? id : paper?.arxivId;
+  const paper: Paper | undefined =
+    arxivId.test(id) || (hint.title && hint.abstract && hint.arxivId)
+      ? undefined
+      : (await papersById([id]).catch(() => []))[0];
+  const arxiv = await findArxiv(id, hint, paper);
   const body = arxiv ? await paperBody(arxiv) : null;
-  const text = body || paper?.abstract || "";
+  const title = hint.title || paper?.title;
+  const text = body || paper?.abstract || hint.abstract || "";
   if (text.length < 200) return null;
   // Method and experiments matter most: the start (abstract, model) and up to the results.
   const input =
     text.length > 28000
       ? text.slice(0, 16000) + "\n…\n" + text.slice(text.length - 12000)
       : text;
-  const out = await callJSON(
+  const out = await callJSONOrThrow(
     prompt,
-    JSON.stringify({ title: paper?.title, text: input }),
+    JSON.stringify({ title, text: input }),
     schema,
   );
   if (!out) return null;

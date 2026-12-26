@@ -1,11 +1,16 @@
-import { ownerId, getMessages, deleteSession } from "@/lib/chatStore";
+import {
+  ownerId,
+  getSession,
+  getMessages,
+  deleteSession,
+} from "@/lib/chatStore";
 
 function ids(req: Request, id: string) {
   const owner = req.headers.get("x-diffin-owner") || "";
   return ownerId.test(owner) && ownerId.test(id) ? owner : null;
 }
 
-/** The messages of one session. */
+/** One session and its chat messages. */
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -13,10 +18,14 @@ export async function GET(
   const { id } = await params;
   const owner = ids(req, id);
   if (!owner) return Response.json({ error: "id" }, { status: 400 });
-  const messages = await getMessages(owner, id).catch(() => null);
-  if (!messages) return Response.json({ error: "없는 대화" }, { status: 404 });
+  const [session, messages] = await Promise.all([
+    getSession(owner, id).catch(() => null),
+    getMessages(owner, id).catch(() => null),
+  ]);
+  if (!session || !messages)
+    return Response.json({ error: "없는 세션" }, { status: 404 });
   return Response.json(
-    { messages },
+    { session, messages },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

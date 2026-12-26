@@ -45,3 +45,10 @@
     @apply text-2xl font-bold tracking-tight sm:text-3xl;
   }
 }
+
+/* The question panel stays open beside the page on wide screens. */
+@media (min-width: 1280px) {
+  html.chat-open .app-content {
+    padding-right: 400px;
+  }
+}

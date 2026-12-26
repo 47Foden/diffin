@@ -29,7 +29,7 @@ export const input = z.object({
 });
 export type Input = z.infer<typeof input>;
 export const keyFor = (q: Input) =>
-  "card-v6-" +
+  "card-v7-" +
   hash(
     JSON.stringify([
       q.concept.trim().toLowerCase(),

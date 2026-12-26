@@ -7,23 +7,50 @@ import type { PaperVisual as Visual } from "@/types";
  * A paper's model and experiments drawn from its full text: structure diagram, procedure,
  * setup table, result and ablation charts. Loaded when the paper is opened.
  */
-export function usePaperVisual(id: string) {
-  const [state, put] = useState<{
-    id: string;
-    v?: Visual | null;
-  }>({ id });
+export type VisualState =
+  | { status: "loading" }
+  | { status: "ready"; v: Visual }
+  | { status: "failed"; error: string; retry: () => void };
+export function usePaperVisual(
+  id: string,
+  hint: { title?: string; abstract?: string; arxivId?: string },
+): VisualState {
+  const [state, put] = useState<{ id: string; v?: Visual; error?: string }>({
+    id,
+  });
+  const [attempt, again] = useState(0);
+  const { title, abstract, arxivId } = hint;
   useEffect(() => {
     let live = true;
     put({ id });
-    fetch("/api/paper/" + encodeURIComponent(id))
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null)
-      .then((v) => live && put({ id, v }));
+    fetch("/api/paper/" + encodeURIComponent(id), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, abstract, arxivId }),
+    })
+      .then(async (r) => {
+        const d = await r.json().catch(() => null);
+        if (!live) return;
+        if (r.ok && d) put({ id, v: d });
+        else
+          put({
+            id,
+            error: d?.error || "정리하지 못했어요 (" + r.status + ")",
+          });
+      })
+      .catch(() => live && put({ id, error: "서버에 연결하지 못했어요." }));
     return () => {
       live = false;
     };
-  }, [id]);
-  return state.id === id ? state.v : undefined;
+  }, [id, title, abstract, arxivId, attempt]);
+  if (state.id !== id || (!state.v && !state.error))
+    return { status: "loading" };
+  if (state.v) return { status: "ready", v: state.v };
+  return {
+    status: "failed",
+    error: state.error!,
+    retry: () => again((n) => n + 1),
+  };
 }
 
 const fmt = (n: number) =>

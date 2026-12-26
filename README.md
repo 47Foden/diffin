@@ -84,5 +84,7 @@ Vercel의 Framework Preset은 **Next.js**, 루트는 저장소 최상위, 빌드
 
 - 타임라인에서 논문을 누르면 `/api/paper/[id]`가 arXiv 본문(HTML, 없으면 PDF)을 읽어 모델 구조 다이어그램, 실험 과정, 실험 설정 표, 주요 결과·ablation 막대그래프를 만듭니다(`lib/steps/visual.ts`). 그래프의 숫자는 본문에 그대로 있는 것만 남깁니다. 본문을 못 읽으면 초록으로 만들고, 그것도 안 되면 기존 요약을 보여 줍니다.
 - 논문마다 "이 논문이 추천된 이유"(함께 읽을 연구는 "함께 읽으면 좋은 이유")를 누르면 옆 패널에 선정 근거와 JEV 추천 확률 막대가 열립니다.
-- "질문하기"는 OpenAI 모델(`LLM_MODEL`)에 연결된 일반 챗봇입니다. 카드는 참고 자료로만 주고 어떤 질문이든 답합니다(Markdown·LaTeX 렌더링). 페이지에 들어올 때마다 새 채팅으로 시작하고, 이전 채팅은 왼쪽 목록에서 다시 열거나 삭제할 수 있습니다.
-- 채팅 기록은 Supabase에 저장됩니다. Supabase SQL 편집기에서 `scripts/chat.sql`을 한 번 실행하고 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`를 설정하세요. 설정이 없으면 서버 임시 파일에 저장되며 Vercel에서는 인스턴스가 바뀌면 사라집니다. 로그인 없이 브라우저마다 무작위 ID로 구분합니다.
+- "질문하기"는 오른쪽 패널의 일반 챗봇입니다(LLM, Markdown·LaTeX). 카드는 참고 자료로만 줍니다.
+- 탐색하기를 누를 때마다 세션이 하나 만들어져 왼쪽 목록에 제목(개념 · 방향)과 함께 쌓이고, 누르면 그 타임라인과 질문 기록이 다시 열립니다. 삭제할 수 있습니다.
+- LLM은 OpenAI 호환 API면 됩니다: `LLM_API_KEY`, `LLM_MODEL`, 필요하면 `LLM_BASE_URL`(OpenRouter 키 `sk-or-…`는 자동). 모델이 temperature나 JSON 모드를 거부하면 빼고 다시 보냅니다. `/api/s2-check`가 실제 요청 한 번으로 키·모델을 확인하고 실패 이유를 알려 줍니다.
+- 세션과 질문 기록은 Supabase에 저장됩니다. Supabase SQL 편집기에서 `scripts/chat.sql`을 한 번 실행하고 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`를 설정하세요. 설정이 없으면 서버 임시 파일에 저장되며 Vercel에서는 인스턴스가 바뀌면 사라집니다. 로그인 없이 브라우저마다 무작위 ID로 구분합니다.

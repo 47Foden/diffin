@@ -38,7 +38,10 @@ async function readPaper(id: string, format: "html" | "pdf", deadline: number) {
     if (Date.now() >= deadline) throw Error("collection time limit");
     const response = await request("https://arxiv.org/" + format + "/" + id, {
       signal: AbortSignal.timeout(
-        Math.min(7000, Math.max(1, deadline - Date.now())),
+        Math.min(
+          format === "pdf" ? 20000 : 8000,
+          Math.max(1, deadline - Date.now()),
+        ),
       ),
     });
     const reader = response.body!.getReader(),
@@ -104,7 +107,7 @@ export async function paperBody(id: string): Promise<string | null> {
   const key = "fulltext-v1-" + base;
   const hit = await get<{ text: string }>(key, 90);
   if (hit) return hit.text;
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + 40000;
   let text = "";
   try {
     const html = new TextDecoder().decode(

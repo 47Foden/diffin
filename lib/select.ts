@@ -53,6 +53,9 @@ export function buildTimeline(
       changed: r?.changed || "",
       signals,
       ...(p.similarity !== undefined ? { similarity: p.similarity } : {}),
+      ...(p.arxivId || p.source === "arxiv"
+        ? { arxivId: p.arxivId || p.id }
+        : {}),
     };
   }
   function score(c: Citation) {

@@ -5,7 +5,6 @@ import type { TimelineNode, Card, Role } from "@/types";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { Cite, EvidencePanel } from "./Evidence";
 import { Badge, Summary } from "./PaperSummary";
-import SignalBadges from "./SignalBadges";
 import { scopeLabel, domainLabel } from "./JevBars";
 import PaperVisual, { usePaperVisual, VisualLoading } from "./PaperVisual";
 import ReasonDrawer, { type Reason } from "./ReasonDrawer";
@@ -111,7 +110,7 @@ function CiteLinks({
     </>
   );
 }
-/** Every step side by side: what changed, a headline number and the data it was tested on. */
+/** Every step side by side: its key principle and what it changed over the step before. */
 function Compare({
   card,
   selected,
@@ -123,41 +122,37 @@ function Compare({
 }) {
   const rows = card.timeline.map((t) => {
     const d = card.layer4.find((x) => x.paperId === t.paperId);
-    const k = d?.keyNumbers?.[0];
+    const ok = d && !d.auto;
+    const changed = t.changed && !/^출발점/.test(t.changed) ? t.changed : "";
     return {
       t,
-      changed:
-        d?.beforeAfter?.changedPart ||
-        (d && !d.auto ? d.oneLineKo : "") ||
-        t.changed,
-      idea: d && !d.auto ? d.beforeAfter?.after || "" : "",
-      number: k
-        ? k.metric +
-          " " +
-          (k.baseline !== null ? k.baseline + " → " : "") +
-          k.value +
-          k.unit
-        : "",
-      data: d?.setup?.datasets?.slice(0, 2).join(", ") || "",
+      principle: (ok && (d.principle || d.beforeAfter?.after)) || "",
+      advances: (ok && d.advances?.length
+        ? d.advances
+        : [ok ? d.oneLineKo || "" : "", changed]
+            .filter(Boolean)
+            .slice(0, 1)) as string[],
+      part: ok ? d.beforeAfter?.changedPart : "",
     };
   });
-  const cell = "border-t px-3 py-2 align-top";
+  const cell = "border-t px-3 py-2.5 align-top";
   return (
     <section className="mt-6">
-      <h3 className="sub mb-2 text-xs font-semibold">논문별 비교표</h3>
+      <h3 className="sub mb-2 text-xs font-semibold">
+        논문별 핵심 원리와 발전 사항
+      </h3>
       <div className="overflow-x-auto rounded-panel border">
-        <table className="w-full min-w-[640px] text-left text-sm">
+        <table className="w-full min-w-[680px] text-left text-sm">
           <thead className="bg-canvas text-xs text-muted">
             <tr>
               <th className="px-3 py-2 font-semibold">연도·역할</th>
               <th className="px-3 py-2 font-semibold">논문</th>
-              <th className="px-3 py-2 font-semibold">바뀐 점</th>
-              <th className="px-3 py-2 font-semibold">대표 수치</th>
-              <th className="px-3 py-2 font-semibold">데이터셋</th>
+              <th className="px-3 py-2 font-semibold">핵심 개념(원리)</th>
+              <th className="px-3 py-2 font-semibold">주요 변경·발전 사항</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ t, changed, idea, number, data }) => (
+            {rows.map(({ t, principle, advances, part }, i) => (
               <tr
                 key={t.paperId}
                 onClick={() => choose(t.paperId)}
@@ -172,20 +167,28 @@ function Compare({
                     <Badge role={t.role} />
                   </span>
                 </td>
-                <td className={cell + " max-w-[220px] font-mono text-xs"}>
+                <td className={cell + " max-w-[200px] font-mono text-xs"}>
                   {t.title}
                 </td>
                 <td className={cell}>
-                  {changed}
-                  {idea && (
-                    <span className="sub mt-1 block text-xs">{idea}</span>
+                  {principle || <span className="sub">—</span>}
+                </td>
+                <td className={cell}>
+                  {part && (
+                    <span className="mb-1 inline-block rounded bg-accent/10 px-1.5 text-xs text-accent">
+                      {i ? "바뀐 부분 · " : "제안 · "}
+                      {part}
+                    </span>
                   )}
-                </td>
-                <td className={cell + " whitespace-nowrap font-mono text-xs"}>
-                  {number || <span className="sub">—</span>}
-                </td>
-                <td className={cell + " text-xs"}>
-                  {data || <span className="sub">—</span>}
+                  {advances.length ? (
+                    <ul className="list-disc space-y-0.5 pl-4">
+                      {advances.map((a) => (
+                        <li key={a}>{a}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <span className="sub">—</span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -207,7 +210,11 @@ function Lineage({ card }: { card: Card }) {
   const quotes = card.evidences.filter(
     (e) => e.type === "citation" && e.paperId === selected,
   );
-  const visual = usePaperVisual(selected);
+  const visual = usePaperVisual(selected, {
+    title: n?.title,
+    abstract: n ? first(n.paperId, "paper")?.text : undefined,
+    arxivId: n?.arxivId,
+  });
   const [why, explain] = useState<Reason | null>(null);
   function choose(id: string) {
     select(id);
@@ -383,21 +390,26 @@ function Lineage({ card }: { card: Card }) {
               이 논문이 추천된 이유
             </button>
           </div>
-          {row?.oneLineKo && !row.auto && visual && (
+          {row?.oneLineKo && !row.auto && visual.status === "ready" && (
             <p className="mt-2 font-semibold leading-relaxed">
               {row.oneLineKo}
             </p>
           )}
-          {visual === undefined ? (
+          {visual.status === "loading" ? (
             <VisualLoading />
-          ) : visual ? (
-            <PaperVisual v={visual} />
+          ) : visual.status === "ready" ? (
+            <PaperVisual v={visual.v} />
           ) : (
-            <Summary row={row} abstract={first(n.paperId, "paper")?.text} />
+            <>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-panel bg-frontier/10 px-4 py-3 text-sm">
+                <span>그림·표로 정리하지 못했어요 · {visual.error}</span>
+                <button className="chip" onClick={visual.retry}>
+                  다시 시도
+                </button>
+              </div>
+              <Summary row={row} abstract={first(n.paperId, "paper")?.text} />
+            </>
           )}
-          <div className="mt-5 border-t pt-3">
-            <SignalBadges signals={n.signals} />
-          </div>
           {quotes.slice(0, 2).map((e) => (
             <blockquote className="sub mt-3 border-l-2 pl-3 text-xs" key={e.id}>
               {e.text}
@@ -433,13 +445,24 @@ export default function ChangeCard({
   return (
     <EvidencePanel items={card.evidences}>
       <article className="panel mx-auto max-w-[960px] pb-2 sm:px-9">
-        <p className="mb-5 mt-2 text-sm font-medium text-muted">
-          강의에서 배운 {concept}, 지금도 그대로 쓸까?
-        </p>
-        <h1 className="heading mb-9 leading-snug sm:leading-snug">
-          {layer1.text}
-          <Cite ids={layer1.evidenceIds} />
+        <h1 className="heading mb-2 mt-2 leading-snug sm:leading-snug">
+          {concept} 발전 흐름 · 연구 동향
         </h1>
+        <p className="sub mb-9 text-base">
+          {card.timeline.length > 1 &&
+            card.timeline[0].year +
+              "년 원조 논문부터 " +
+              card.timeline[card.timeline.length - 1].year +
+              "년까지 " +
+              card.timeline.length +
+              "편"}
+          {!/출발점에서|의 출발점$/.test(layer1.text) && (
+            <span className="mt-1 block text-ink">
+              {layer1.text}
+              <Cite ids={layer1.evidenceIds} />
+            </span>
+          )}
+        </p>
         <Lineage card={card} />
         {l && (
           <Layer number={2} title="핵심 변화 한눈에 · 왜 바뀌었나?">
