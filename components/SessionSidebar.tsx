@@ -30,7 +30,7 @@ function group(iso: string) {
  */
 export default function SessionSidebar() {
   const [sessions, list] = useState<Session[]>([]),
-    [local, warn] = useState(false),
+    [local, warn] = useState(""),
     [open, toggle] = useState(false);
   const current = useSearchParams().get("session");
   const path = usePathname();
@@ -47,7 +47,16 @@ export default function SessionSidebar() {
         (a, b) => b.updatedAt.localeCompare(a.updatedAt),
       ),
     );
-    warn(!data || data.stored === "local");
+    const body = data || (r ? await r.json().catch(() => null) : null);
+    warn(
+      data?.stored === "local"
+        ? "서버에 DATABASE_URL이 없어 이 브라우저에만 기록이 남아요."
+        : body?.stored === "error"
+          ? "DB 주소는 있지만 연결하지 못했어요: " + (body.detail || "")
+          : !r
+            ? "서버에 연결하지 못했어요."
+            : "",
+    );
   }
   useEffect(() => {
     refresh();
@@ -144,11 +153,7 @@ export default function SessionSidebar() {
             </p>
           )}
         </nav>
-        {local && (
-          <p className="sub border-t px-4 py-3 text-[11px]">
-            서버에 DATABASE_URL이 없어 이 브라우저에만 기록이 남아요.
-          </p>
-        )}
+        {local && <p className="sub border-t px-4 py-3 text-[11px]">{local}</p>}
       </aside>
       {open && (
         <button

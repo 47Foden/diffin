@@ -42,3 +42,19 @@ test("sessions and messages in PostgreSQL", { skip: !url }, async () => {
   const { sql } = await import("@/lib/db");
   await sql().end();
 });
+
+test("database address under another name (custom prefix) is found", async () => {
+  const { databaseSource } = await import("@/lib/db");
+  const saved = { ...process.env };
+  for (const k of Object.keys(process.env))
+    if (/URL$/.test(k)) delete process.env[k];
+  process.env.STORAGE_URL =
+    ' "postgresql://u:p@ep-x.neon.tech/db?sslmode=require" ';
+  process.env.STORAGE_URL_UNPOOLED = "postgresql://u:p@ep-y.neon.tech/db";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://example.com";
+  assert.deepEqual(databaseSource(), {
+    name: "STORAGE_URL",
+    url: "postgresql://u:p@ep-x.neon.tech/db?sslmode=require",
+  });
+  process.env = saved;
+});

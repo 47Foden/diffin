@@ -16,10 +16,29 @@ const urlNames = [
   "NEON_DATABASE_URL",
   "DATABASE_URL_UNPOOLED",
 ];
-export const databaseUrl = () =>
-  (urlNames.map((n) => process.env[n]).find((v) => v?.trim()) || "")
+const strip = (v: string) =>
+  v
     .trim()
-    .replace(/^(["'])(.*)\1$/, "$2");
+    .replace(/^(["'])(.*)\1$/, "$2")
+    .trim();
+const isPostgres = (v: string) => /^postgres(ql)?:\/\//i.test(strip(v));
+/**
+ * The connection string and the variable it came from. Known names first; otherwise any
+ * variable holding a postgres:// URL (an integration connected with a custom prefix makes
+ * e.g. STORAGE_URL).
+ */
+export function databaseSource(): { name: string; url: string } | null {
+  for (const name of urlNames) {
+    const v = process.env[name];
+    if (v && isPostgres(v)) return { name, url: strip(v) };
+  }
+  const other = Object.entries(process.env).find(
+    ([k, v]) =>
+      /URL$/.test(k) && !/UNPOOLED|NON_POOLING/.test(k) && v && isPostgres(v),
+  );
+  return other ? { name: other[0], url: strip(other[1]!) } : null;
+}
+export const databaseUrl = () => databaseSource()?.url || "";
 export const usesDatabase = () =>
   !!databaseUrl() && process.env.NODE_ENV !== "test";
 

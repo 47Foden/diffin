@@ -15,13 +15,20 @@ const owner = (req: Request) => {
 export async function GET(req: Request) {
   const o = owner(req);
   if (!o) return Response.json({ error: "owner" }, { status: 400 });
+  let failure = "";
   const sessions = await listSessions(o).catch((e) => {
     console.warn("sessions", String(e));
+    failure = String(e instanceof Error ? e.message : e).slice(0, 200);
     return null;
   });
+  // The address is there but the database did not answer: say so, with its reason.
   if (!sessions)
     return Response.json(
-      { error: "탐색 기록을 불러오지 못했어요" },
+      {
+        error: "탐색 기록을 불러오지 못했어요",
+        stored: "error",
+        detail: failure,
+      },
       { status: 502 },
     );
   return Response.json(

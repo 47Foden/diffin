@@ -1,3 +1,4 @@
+import { databaseSource, migrate, sql } from "@/lib/db";
 import { llmConfig, completion, LLMError, llmReason } from "@/lib/llm";
 /**
  * Checks the Semantic Scholar key and the LLM key with one request each, without exposing
@@ -25,7 +26,11 @@ export async function GET(req: Request) {
           : res.ok
             ? "정상"
             : "Semantic Scholar 응답 오류";
-    const [llm, jev] = await Promise.all([checkLLM(), checkJev()]);
+    const [llm, jev, database] = await Promise.all([
+      checkLLM(),
+      checkJev(),
+      checkDatabase(),
+    ]);
     return Response.json({
       ok: res.ok && llm.ok,
       jev,
@@ -37,6 +42,7 @@ export async function GET(req: Request) {
         hint,
       },
       llm,
+      database,
       ms: Date.now() - started,
     });
   } catch (e) {
@@ -44,6 +50,31 @@ export async function GET(req: Request) {
       { hasKey: !!key, ok: false, error: String(e), ms: Date.now() - started },
       { status: 502 },
     );
+  }
+}
+
+/** Which variable holds the database address, and whether the database answers. */
+async function checkDatabase() {
+  const src = databaseSource();
+  if (!src)
+    return {
+      configured: false,
+      ok: false,
+      hint: "postgres:// 주소를 가진 환경변수가 없어요. Storage에서 DB를 이 프로젝트에 연결하고 다시 배포하세요.",
+    };
+  try {
+    await migrate();
+    await sql()`select 1`;
+    return { configured: true, variable: src.name, ok: true, hint: "정상" };
+  } catch (e) {
+    return {
+      configured: true,
+      variable: src.name,
+      ok: false,
+      hint:
+        "연결 실패: " +
+        String(e instanceof Error ? e.message : e).slice(0, 200),
+    };
   }
 }
 
